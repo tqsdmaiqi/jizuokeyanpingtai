@@ -1,0 +1,10 @@
+SortOrder,Id,DisplayName,Category,Description,ParameterViewKey,DocumentViewKey,IsImplemented,PythonModule,PythonClass
+1,correlation_analysis,相关性分析,特征工程,计算输入数据各字段之间的相关系数矩阵，用于发现强相关字段、冗余特征以及字段之间的单调或线性关系。,correlation_analysis,correlation_analysis,true,CorrelationAnalysisUtil,
+2,cementing_quality,固井质量评价,测井解释,基于固井质量图像和 PyTorch CNN 模型识别逐深度固井质量等级。,cementing_quality,cementing_quality,true,CementingQualityUtil,CementingQualityUtil
+3,curve_reconstruction,曲线重构,测井曲线,根据已有测井曲线训练 XGBoost 或 LSTM 模型，并生成目标曲线重构结果。,curve_reconstruction,curve_reconstruction,true,CurveReconstructionUtil,CurveReconstructionLSTMUtil
+4,curve_reconstruction_transformer,Transformer 曲线重构,测井曲线,基于 PyTorch Transformer Encoder 从多条测井曲线预测目标曲线。,curve_reconstruction_transformer,curve_reconstruction_transformer,true,CurveReconstructionUtil_transformer,CurveReconstructionUtil
+5,diagenetic_facies,成岩相识别,储层表征,基于储层与测井特征训练随机森林/SVM 分类模型，识别成岩相类别。,diagenetic_facies,diagenetic_facies,true,DiageneticFaciesUtil,DiageneticFaciesRF
+6,lithofacies,岩相识别,储层表征,基于测井或储层特征训练 CNN/XGBoost 分类模型，识别岩相类别。,lithofacies,lithofacies,true,LithofaciesUtil,Lithofacies
+7,reservoir_classification,储层分类,储层表征,基于储层特征训练 GBDT 分类模型，识别储层类别。,reservoir_classification,reservoir_classification,true,ReservoirClassificationUtil,ReservoirClassification
+8,reservoir_properties,储层物性预测,回归预测,基于 GBRT/BRT 回归模型预测孔隙度、渗透率等储层物性参数。,reservoir_properties,reservoir_properties,true,ReservoirPropertiesUtil,ReservoirProperties
+9,reservoir_sand_thickness,储层砂体厚度预测,回归预测,基于 GBRT/BRT 回归模型预测储层砂体厚度。,reservoir_sand_thickness,reservoir_sand_thickness,true,ReservoirSandThicknessUtil,ReservoirSandThickness

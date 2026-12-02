@@ -1,0 +1,5 @@
+# 这个插件需要的第三方库，一行一个。
+# 装到哪个环境由 plugin.json 的 runtime.environmentId 决定，不要在这里写 pip 命令。
+pandas>=2.0
+numpy>=1.24
+openpyxl>=3.1

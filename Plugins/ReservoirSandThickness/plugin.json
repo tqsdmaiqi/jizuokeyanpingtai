@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 2,
+  "id": "reservoir_sand_thickness",
+  "algorithmId": "gradient_boosting_regressor",
+  "name": "储层砂体厚度预测（BRT 梯度提升树）",
+  "method": "BRT 梯度提升树",
+  "category": "回归",
+  "capabilities": ["tabular.regression"],
+  "description": "用测井/地震属性预测储层砂体厚度，采用 GradientBoostingRegressor（BRT）。",
+  "version": "2.0.0",
+  "author": "科研小宝藏",
+  "entryPoint": "algorithm.py:run",
+  "runtime": {
+    "environmentId": "scientific-base"
+  },
+  "preprocessing": {
+    "needsTarget": true,
+    "needsFeatures": true,
+    "targetKind": "numeric",
+    "missingPolicy": "drop",
+    "numericOnly": true
+  },
+  "ui": {
+    "hint": "先用相关性分析挑出与砂厚响应明显的属性，再配置模型参数。",
+    "resultHint": "关注验证集 MAE、RMSE 与 R²；本算法已输出 R²。"
+  },
+  "inputs": [
+    {
+      "name": "data",
+      "label": "输入数据表",
+      "type": "table",
+      "required": true,
+      "description": "CSV 或 Excel 表格，需包含目标列与特征列。",
+      "formats": [".csv", ".xlsx", ".xls"]
+    }
+  ],
+  "parameters": [
+    {
+      "name": "train_ratio",
+      "label": "训练集比例",
+      "type": "number",
+      "default": 0.75,
+      "min": 0.5,
+      "max": 0.95,
+      "step": 0.05,
+      "group": "数据切分"
+    },
+    {
+      "name": "n_estimators",
+      "label": "树数量",
+      "type": "integer",
+      "default": 200,
+      "min": 10,
+      "max": 2000,
+      "group": "模型参数"
+    },
+    {
+      "name": "learning_rate",
+      "label": "学习率",
+      "type": "number",
+      "default": 0.01,
+      "min": 0.001,
+      "max": 0.5,
+      "step": 0.001,
+      "group": "模型参数"
+    },
+    {
+      "name": "max_depth",
+      "label": "最大深度",
+      "type": "integer",
+      "default": 2,
+      "min": 1,
+      "max": 10,
+      "group": "模型参数"
+    },
+    {
+      "name": "missing_value_handling",
+      "label": "缺失值处理",
+      "type": "enum",
+      "default": "删除缺失行",
+      "options": ["删除缺失行", "均值填充", "中位数填充"],
+      "group": "数据预处理"
+    }
+  ]
+}

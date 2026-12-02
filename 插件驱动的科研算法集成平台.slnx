@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="插件驱动的科研算法集成平台/插件驱动的科研算法集成平台.csproj" />
+  <Project Path="Plugins/DemoCustomUI/UI/DemoCustomUI.Plugin.UI.csproj" />
+</Solution>

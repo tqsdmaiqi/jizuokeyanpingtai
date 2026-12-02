@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 2,
+  "id": "demo_custom_ui",
+  "algorithmId": "demo_custom_ui_regression",
+  "name": "自定义界面示例（线性回归）",
+  "method": "普通最小二乘线性回归",
+  "category": "回归",
+  "capabilities": ["tabular.regression"],
+  "description": "演示插件自带 WPF 界面的标准写法：界面类库自己画控件，运行与日志全部交给基座。",
+  "version": "1.0.0",
+  "author": "科研小宝藏",
+  "entryPoint": "algorithm.py:run",
+  "runtime": {
+    "environmentId": "scientific-base"
+  },
+  "preprocessing": {
+    "needsTarget": true,
+    "needsFeatures": true,
+    "targetKind": "numeric",
+    "missingPolicy": "drop",
+    "numericOnly": true
+  },
+  "ui": {
+    "mode": "custom",
+    "assembly": "UI/DemoCustomUI.Plugin.UI.dll",
+    "entryType": "DemoCustomUI.Plugin.UI.DemoPageProvider",
+    "hint": "本插件使用自带界面，界面类库不直接启动 Python，所有运行都走基座。",
+    "resultHint": "界面里的结果区显示运行状态、指标与产物路径。"
+  },
+  "inputs": [
+    {
+      "id": "data",
+      "name": "data",
+      "label": "输入数据表",
+      "template": "builtin.tabular",
+      "required": true,
+      "description": "CSV 或 Excel 表格，需包含目标列与特征列。"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "train_ratio",
+      "label": "训练集比例",
+      "type": "number",
+      "default": 0.8,
+      "min": 0.5,
+      "max": 0.95,
+      "step": 0.05,
+      "group": "数据切分"
+    },
+    {
+      "name": "fit_intercept",
+      "label": "拟合截距",
+      "type": "boolean",
+      "default": true,
+      "group": "模型参数"
+    }
+  ]
+}

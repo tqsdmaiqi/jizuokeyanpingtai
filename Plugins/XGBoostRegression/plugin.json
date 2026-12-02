@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 2,
+  "id": "xgboost_regression",
+  "algorithmId": "xgboost_regressor",
+  "name": "XGBoost 回归",
+  "method": "XGBoost",
+  "category": "回归",
+  "capabilities": ["tabular.regression"],
+  "description": "用属性预测连续型目标值，采用 XGBoost 梯度提升树，支持正则化与列采样，在小样本表格任务上通常精度最高。",
+  "version": "1.0.0",
+  "author": "科研小宝藏",
+  "entryPoint": "algorithm.py:run",
+  "runtime": { "environmentId": "scientific-base" },
+  "preprocessing": {
+    "needsTarget": true,
+    "needsFeatures": true,
+    "targetKind": "numeric",
+    "missingPolicy": "drop",
+    "numericOnly": true
+  },
+  "ui": {
+    "hint": "先用相关性分析挑出响应明显的属性；样本少于 50 行时建议减小树数量与深度。",
+    "resultHint": "关注验证集 MAE、RMSE 与 R²；验证集很小时 R² 参考价值有限。"
+  },
+  "inputs": [
+    {
+      "name": "data",
+      "label": "输入数据表",
+      "type": "table",
+      "required": true,
+      "description": "CSV 或 Excel 表格，需包含目标列与特征列。",
+      "formats": [".csv", ".xlsx", ".xls"]
+    }
+  ],
+  "parameters": [
+    {
+      "name": "train_ratio",
+      "label": "训练集比例",
+      "type": "number",
+      "default": 0.75,
+      "min": 0.5,
+      "max": 0.95,
+      "step": 0.05,
+      "group": "数据切分"
+    },
+    {
+      "name": "n_estimators",
+      "label": "树数量",
+      "type": "integer",
+      "default": 300,
+      "min": 10,
+      "max": 3000,
+      "group": "模型参数"
+    },
+    {
+      "name": "learning_rate",
+      "label": "学习率",
+      "type": "number",
+      "default": 0.05,
+      "min": 0.001,
+      "max": 0.5,
+      "step": 0.001,
+      "group": "模型参数"
+    },
+    {
+      "name": "max_depth",
+      "label": "最大深度",
+      "type": "integer",
+      "default": 3,
+      "min": 1,
+      "max": 15,
+      "group": "模型参数"
+    },
+    {
+      "name": "subsample",
+      "label": "行采样比例",
+      "type": "number",
+      "default": 0.8,
+      "min": 0.1,
+      "max": 1.0,
+      "step": 0.05,
+      "group": "正则化"
+    },
+    {
+      "name": "colsample_bytree",
+      "label": "列采样比例",
+      "type": "number",
+      "default": 0.8,
+      "min": 0.1,
+      "max": 1.0,
+      "step": 0.05,
+      "group": "正则化"
+    },
+    {
+      "name": "reg_lambda",
+      "label": "L2 正则系数",
+      "type": "number",
+      "default": 1.0,
+      "min": 0.0,
+      "max": 100.0,
+      "step": 0.1,
+      "group": "正则化"
+    },
+    {
+      "name": "missing_value_handling",
+      "label": "缺失值处理",
+      "type": "enum",
+      "default": "删除缺失行",
+      "options": ["删除缺失行", "均值填充", "中位数填充"],
+      "group": "数据预处理"
+    }
+  ]
+}

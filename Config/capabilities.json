@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "groups": [
+    {
+      "id": "tabular",
+      "name": "表格数据分析",
+      "order": 1,
+      "description": "以属性表/样本表为输入，做回归、分类、聚类等统计学习任务。"
+    },
+    {
+      "id": "raster",
+      "name": "遥感影像分析",
+      "order": 2,
+      "description": "以栅格影像为输入，做语义分割、目标检测等像素级任务。"
+    },
+    {
+      "id": "spatial",
+      "name": "空间分析",
+      "order": 3,
+      "description": "以离散点/面数据为输入，做插值、面化等空间推断任务。"
+    },
+    {
+      "id": "geoscience",
+      "name": "地学建模",
+      "order": 4,
+      "description": "综合多源地质数据建立地学模型的分析任务。"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "tabular.regression",
+      "name": "回归预测",
+      "group": "tabular",
+      "order": 1,
+      "description": "用属性预测连续型目标值，例如储层厚度、孔隙度、渗透率。",
+      "targetKind": "numeric",
+      "inputKind": "table"
+    },
+    {
+      "id": "tabular.classification",
+      "name": "分类识别",
+      "group": "tabular",
+      "order": 2,
+      "description": "用属性预测离散类别，例如岩相、沉积相、储层类型。",
+      "targetKind": "categorical",
+      "inputKind": "table"
+    },
+    {
+      "id": "tabular.clustering",
+      "name": "聚类分析",
+      "group": "tabular",
+      "order": 3,
+      "description": "无监督地把样本分成若干自然类别，例如测井曲线分带。",
+      "targetKind": "none",
+      "inputKind": "table"
+    },
+    {
+      "id": "raster.segmentation",
+      "name": "遥感语义分割",
+      "group": "raster",
+      "order": 1,
+      "description": "对遥感影像逐像素分类，例如地物提取、岩性解译。",
+      "targetKind": "none",
+      "inputKind": "raster"
+    },
+    {
+      "id": "raster.detection",
+      "name": "目标检测",
+      "group": "raster",
+      "order": 2,
+      "description": "在影像中定位并识别目标，例如滑坡、井位、地质构造。",
+      "targetKind": "none",
+      "inputKind": "raster"
+    },
+    {
+      "id": "spatial.interpolation",
+      "name": "空间插值",
+      "group": "spatial",
+      "order": 1,
+      "description": "由离散采样点推求连续空间分布，例如厚度平面图、属性场。",
+      "targetKind": "numeric",
+      "inputKind": "table"
+    },
+    {
+      "id": "geoscience.modeling",
+      "name": "地学建模",
+      "group": "geoscience",
+      "order": 1,
+      "description": "综合多源地质数据建立地质模型或评价体系。",
+      "targetKind": "any",
+      "inputKind": "multi"
+    }
+  ]
+}

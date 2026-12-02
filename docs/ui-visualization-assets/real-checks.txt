@@ -1,0 +1,5 @@
+PASS real BRT output retains XY and generates spatial tab
+PASS real BRT creates prediction curve and validation scatter
+PASS real chart PNG exported
+PASS existing two-column historical result now shows chart
+PASS historical missing Y stays non-spatial

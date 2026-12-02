@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>DemoCustomUI.Plugin.UI</AssemblyName>
+    <RootNamespace>DemoCustomUI.Plugin.UI</RootNamespace>
+    <!-- 插件界面类库只产出页面，不需要可执行入口。 -->
+    <OutputType>Library</OutputType>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 引用基座程序集只为拿到 Sdk 里的接口与模型；运行时由基座自身提供，不会重复加载。 -->
+    <ProjectReference Include="..\..\..\插件驱动的科研算法集成平台\插件驱动的科研算法集成平台.csproj" />
+  </ItemGroup>
+
+  <!--
+    构建后把界面 dll 复制到 plugin.json 声明的 UI/ 目录，
+    这样部署插件时只需要 Plugins/DemoCustomUI 这一个文件夹。
+  -->
+  <Target Name="CopyPluginUiToPluginFolder" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(MSBuildProjectDirectory)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

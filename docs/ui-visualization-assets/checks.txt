@@ -1,0 +1,19 @@
+PASS XY valid/invalid counts and complete rows
+PASS no XY does not infer spatial data
+PASS sampling retains all 35000 table records
+PASS category colors retain two valid classes
+PASS X/Y scale equality on rectangular viewport
+PASS pan transform translates both axes without distortion
+PASS mouse wheel routed handler zooms
+PASS spatial tab generated from XY CSV
+PASS result tab switches independently
+PASS sidebar collapse releases width
+PASS sidebar restores resized width
+PASS navigation icon mode
+PASS new window restores persisted width
+PASS no XY result hides spatial tab after switching outputs
+PASS invalid coordinates produce explicit diagnostic without empty spatial tab
+PASS interpreter choice persists across service reload
+PASS sidebar operation leaves concurrent Python alive
+PASS concurrent Python finishes normally
+PASS separate process restores sidebar width and collapsed state

@@ -1,0 +1,10 @@
+{
+  "environments": [
+    {
+      "id": "scientific-base",
+      "name": "DP-learn 科学计算环境",
+      "python": "D:/Users/yiwenWang/miniconda3/envs/DP-learn/python.exe",
+      "description": "Python 3.13.7，含 pandas、numpy、scikit-learn、joblib、openpyxl、torch、xgboost。"
+    }
+  ]
+}

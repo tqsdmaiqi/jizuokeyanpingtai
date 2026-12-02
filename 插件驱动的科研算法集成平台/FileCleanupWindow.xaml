@@ -1,0 +1,178 @@
+<Window
+    x:Class="插件驱动的科研算法集成平台.FileCleanupWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="文件清理"
+    Width="700"
+    Height="760"
+    MinWidth="620"
+    MinHeight="560"
+    Background="{StaticResource PageBackgroundBrush}"
+    FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI"
+    SnapsToDevicePixels="True"
+    UseLayoutRounding="True"
+    WindowStartupLocation="CenterOwner">
+    <!--  整体可滚动：运行结果列表固定高度，窗口再小也不会把勾选框挤没  -->
+    <ScrollViewer
+        Padding="20"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <Grid>
+                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="磁盘占用" />
+                        <Button
+                            HorizontalAlignment="Right"
+                            Click="Refresh_Click"
+                            Content="刷新"
+                            Style="{StaticResource GhostButtonStyle}" />
+                    </Grid>
+                    <StackPanel x:Name="UsagePanel" Margin="0,12,0,0" />
+                    <TextBlock
+                        x:Name="UsageTotalText"
+                        Margin="0,10,0,0"
+                        Style="{StaticResource MutedTextStyle}" />
+                </StackPanel>
+            </Border>
+
+            <Border Margin="0,14,0,0" Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SectionTitleStyle}" Text="清理设置" />
+                    <StackPanel
+                        Margin="0,12,0,0"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="{StaticResource TextPrimaryBrush}"
+                            Text="日志保留天数" />
+                        <TextBox
+                            x:Name="RetentionBox"
+                            Width="70"
+                            Height="30"
+                            Margin="10,0,0,0"
+                            Style="{StaticResource RoundedTextBoxStyle}"
+                            Text="30"
+                            TextChanged="RetentionBox_TextChanged" />
+                        <TextBlock
+                            Margin="10,0,0,0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource MutedTextStyle}"
+                            Text="只删除超过该天数的 run.log；0 或不合法时按 30 天处理。" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Margin="0,14,0,0" Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SectionTitleStyle}" Text="预计释放空间" />
+                    <TextBlock
+                        x:Name="PreviewText"
+                        Margin="0,10,0,0"
+                        FontSize="13"
+                        Foreground="{StaticResource TextPrimaryBrush}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        x:Name="ProtectText"
+                        Margin="0,8,0,0"
+                        FontSize="11"
+                        Foreground="{StaticResource TextMutedBrush}"
+                        Text="只清理 Temp 目录内的临时缓存、以及超过保留天数的 run.log。Plugins、Config、用户原始数据、result.json、artifacts 与模型权重一律不动。"
+                        TextWrapping="Wrap" />
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button
+                            x:Name="CleanButton"
+                            Click="Clean_Click"
+                            Content="清理临时缓存与过期日志"
+                            Style="{StaticResource PrimaryButtonStyle}" />
+                        <TextBlock
+                            x:Name="LastRunText"
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource MutedTextStyle}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Margin="0,14,0,0" Style="{StaticResource CardStyle}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0">
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource SectionTitleStyle}"
+                            Text="历史运行结果（勾选后删除）" />
+                        <Button
+                            HorizontalAlignment="Right"
+                            Click="SelectAll_Click"
+                            Content="全选 / 全不选"
+                            Style="{StaticResource GhostButtonStyle}" />
+                    </Grid>
+                    <ListBox
+                        x:Name="RunList"
+                        Grid.Row="1"
+                        Height="240"
+                        Margin="0,10,0,0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Padding" Value="6,4" />
+                                <Setter Property="Margin" Value="0,0,0,4" />
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox
+                                    VerticalAlignment="Top"
+                                    Cursor="Hand"
+                                    IsChecked="{Binding IsSelected, Mode=TwoWay}">
+                                    <StackPanel Margin="4,2,0,0">
+                                        <TextBlock
+                                            FontSize="12"
+                                            Foreground="{StaticResource TextPrimaryBrush}"
+                                            Text="{Binding Title}" />
+                                        <TextBlock
+                                            FontSize="11"
+                                            Foreground="{StaticResource TextMutedBrush}"
+                                            Text="{Binding Detail}" />
+                                    </StackPanel>
+                                </CheckBox>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <WrapPanel Grid.Row="2" Margin="0,10,0,0">
+                        <Button
+                            x:Name="DeleteRunsButton"
+                            Click="DeleteRuns_Click"
+                            Content="删除勾选的运行结果"
+                            Style="{StaticResource SecondaryButtonStyle}" />
+                        <TextBlock
+                            x:Name="RunHintText"
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource MutedTextStyle}"
+                            Text="不勾选就不会删除任何运行结果。" />
+                    </WrapPanel>
+                </Grid>
+            </Border>
+
+            <Button
+                Margin="0,14,0,0"
+                HorizontalAlignment="Right"
+                Click="Close_Click"
+                Content="关闭"
+                Style="{StaticResource SecondaryButtonStyle}" />
+        </StackPanel>
+    </ScrollViewer>
+</Window>

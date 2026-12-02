@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 2,
+  "id": "svr_regression",
+  "algorithmId": "svr_regressor",
+  "name": "支持向量回归（SVR）",
+  "method": "SVR",
+  "category": "回归",
+  "capabilities": ["tabular.regression"],
+  "description": "用属性预测连续型目标值，采用 RBF 核支持向量回归，适合样本量小、特征维数中等的非线性回归任务。",
+  "version": "1.0.0",
+  "author": "科研小宝藏",
+  "entryPoint": "algorithm.py:run",
+  "runtime": { "environmentId": "scientific-base" },
+  "preprocessing": {
+    "needsTarget": true,
+    "needsFeatures": true,
+    "targetKind": "numeric",
+    "missingPolicy": "drop",
+    "numericOnly": true
+  },
+  "ui": {
+    "hint": "特征已统一缩放到 [0,1]，因此 gamma 的默认值可直接使用；样本很大时训练会明显变慢。",
+    "resultHint": "关注验证集 MAE、RMSE 与 R²；C 与 gamma 过大会导致过拟合。"
+  },
+  "inputs": [
+    {
+      "name": "data",
+      "label": "输入数据表",
+      "type": "table",
+      "required": true,
+      "description": "CSV 或 Excel 表格，需包含目标列与特征列。",
+      "formats": [".csv", ".xlsx", ".xls"]
+    }
+  ],
+  "parameters": [
+    {
+      "name": "train_ratio",
+      "label": "训练集比例",
+      "type": "number",
+      "default": 0.75,
+      "min": 0.5,
+      "max": 0.95,
+      "step": 0.05,
+      "group": "数据切分"
+    },
+    {
+      "name": "C",
+      "label": "惩罚系数 C",
+      "type": "number",
+      "default": 10.0,
+      "min": 0.01,
+      "max": 1000.0,
+      "step": 0.01,
+      "group": "模型参数"
+    },
+    {
+      "name": "gamma",
+      "label": "核系数 gamma",
+      "type": "number",
+      "default": 0.1,
+      "min": 0.0001,
+      "max": 10.0,
+      "step": 0.0001,
+      "group": "模型参数"
+    },
+    {
+      "name": "epsilon",
+      "label": "不敏感带宽 epsilon",
+      "type": "number",
+      "default": 0.1,
+      "min": 0.0,
+      "max": 10.0,
+      "step": 0.01,
+      "group": "模型参数"
+    },
+    {
+      "name": "missing_value_handling",
+      "label": "缺失值处理",
+      "type": "enum",
+      "default": "删除缺失行",
+      "options": ["删除缺失行", "均值填充", "中位数填充"],
+      "group": "数据预处理"
+    }
+  ]
+}
