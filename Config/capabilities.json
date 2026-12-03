@@ -1,57 +1,126 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "groups": [
     {
-      "id": "tabular",
-      "name": "表格数据分析",
+      "id": "welllog",
+      "name": "测井曲线",
       "order": 1,
-      "description": "以属性表/样本表为输入，做回归、分类、聚类等统计学习任务。"
+      "description": "按深度顺序处理测井曲线，重构缺失或可信度低的曲线。"
+    },
+    {
+      "id": "reservoir-characterization",
+      "name": "储层表征",
+      "order": 2,
+      "description": "识别岩相、成岩相、储层类型等离散地质类别。"
+    },
+    {
+      "id": "reservoir-property",
+      "name": "储层参数预测",
+      "order": 3,
+      "description": "预测砂体厚度、孔隙度、渗透率等连续储层参数。"
+    },
+    {
+      "id": "general-modeling",
+      "name": "通用建模",
+      "order": 4,
+      "description": "不绑定具体地质任务的通用算法，可作用于任意数值目标列。"
+    },
+    {
+      "id": "demo",
+      "name": "示例与模板",
+      "order": 5,
+      "description": "演示插件写法的最小示例，不用于正式分析。"
     },
     {
       "id": "raster",
       "name": "遥感影像分析",
-      "order": 2,
+      "order": 6,
       "description": "以栅格影像为输入，做语义分割、目标检测等像素级任务。"
     },
     {
       "id": "spatial",
       "name": "空间分析",
-      "order": 3,
+      "order": 7,
       "description": "以离散点/面数据为输入，做插值、面化等空间推断任务。"
     },
     {
       "id": "geoscience",
       "name": "地学建模",
-      "order": 4,
+      "order": 8,
       "description": "综合多源地质数据建立地学模型的分析任务。"
     }
   ],
   "capabilities": [
     {
-      "id": "tabular.regression",
-      "name": "回归预测",
-      "group": "tabular",
+      "id": "welllog.curve_reconstruction",
+      "name": "曲线重构",
+      "group": "welllog",
       "order": 1,
-      "description": "用属性预测连续型目标值，例如储层厚度、孔隙度、渗透率。",
+      "description": "用已知测井曲线按深度顺序重构目标曲线，例如声波、密度、电阻率。",
       "targetKind": "numeric",
       "inputKind": "table"
     },
     {
-      "id": "tabular.classification",
-      "name": "分类识别",
-      "group": "tabular",
-      "order": 2,
-      "description": "用属性预测离散类别，例如岩相、沉积相、储层类型。",
+      "id": "reservoir.lithofacies",
+      "name": "岩相识别",
+      "group": "reservoir-characterization",
+      "order": 1,
+      "description": "用测井或储层特征判别岩相类别。",
       "targetKind": "categorical",
       "inputKind": "table"
     },
     {
-      "id": "tabular.clustering",
-      "name": "聚类分析",
-      "group": "tabular",
+      "id": "reservoir.diagenetic_facies",
+      "name": "成岩相识别",
+      "group": "reservoir-characterization",
+      "order": 2,
+      "description": "用测井与储层特征判别成岩相类别。",
+      "targetKind": "categorical",
+      "inputKind": "table"
+    },
+    {
+      "id": "reservoir.classification",
+      "name": "储层分类",
+      "group": "reservoir-characterization",
       "order": 3,
-      "description": "无监督地把样本分成若干自然类别，例如测井曲线分带。",
-      "targetKind": "none",
+      "description": "把样本划分到储层类别，例如 Ⅰ/Ⅱ/Ⅲ 类储层。",
+      "targetKind": "categorical",
+      "inputKind": "table"
+    },
+    {
+      "id": "reservoir.sand_thickness",
+      "name": "砂体厚度预测",
+      "group": "reservoir-property",
+      "order": 1,
+      "description": "由测井/地震属性预测储层砂体厚度。",
+      "targetKind": "numeric",
+      "inputKind": "table"
+    },
+    {
+      "id": "reservoir.properties",
+      "name": "储层物性预测",
+      "group": "reservoir-property",
+      "order": 2,
+      "description": "回归预测孔隙度、渗透率等储层物性参数。",
+      "targetKind": "numeric",
+      "inputKind": "table"
+    },
+    {
+      "id": "general.regression",
+      "name": "通用回归",
+      "group": "general-modeling",
+      "order": 1,
+      "description": "以任意数值列为目标的通用回归算法，用于基线对比。",
+      "targetKind": "numeric",
+      "inputKind": "table"
+    },
+    {
+      "id": "demo.custom_ui",
+      "name": "自定义界面示例",
+      "group": "demo",
+      "order": 1,
+      "description": "演示插件自带 WPF 界面的标准写法，不作为分析算法使用。",
+      "targetKind": "numeric",
       "inputKind": "table"
     },
     {

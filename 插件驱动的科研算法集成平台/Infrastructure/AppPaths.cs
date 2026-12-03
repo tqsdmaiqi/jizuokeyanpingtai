@@ -20,7 +20,6 @@ public static class AppPaths
     public static string TableInspectorScript => Path.Combine(Python, "inspect_table.py");
     public static string CorrelationScript => Path.Combine(Python, "analyze_correlation.py");
     public static string DataAnalysisScript => Path.Combine(Python, "analyze_data.py");
-    public static string CleanDataScript => Path.Combine(Python, "clean_data.py");
     public static string ExportXlsxScript => Path.Combine(Python, "export_xlsx.py");
     public static string AppStateFile => Path.Combine(Config, "app-state.json");
     public static string CapabilitiesFile => Path.Combine(Config, "capabilities.json");

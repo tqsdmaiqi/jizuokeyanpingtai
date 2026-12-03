@@ -1,8 +1,14 @@
 {
   "schemaVersion": 2,
 
-  // 插件身份：对应 Plugins 下的目录名，全局唯一。
-  // 复制本模板后先改这里，并把目录名改成同样的值。
+  "_说明": [
+    "id 对应 Plugins 下的目录名，全局唯一；复制本模板后先改这里，并把目录名改成同样的值。",
+    "capabilities 取值必须是 Config/capabilities.json 里已注册的 id；已有 capabilities 时 category 可以省略。",
+    "runtime.environmentId 必须是 Config/python-environments.json 里已存在的环境 id。",
+    "preprocessing 决定界面运行前校验，并按此把目标列/特征列写进 request.json。",
+    "parameters 按 group 自动分组、按 type 自动渲染控件；下面 8 个参数覆盖全部可用类型，复制时删掉用不到的即可。"
+  ],
+
   "id": "my_algorithm",
   "algorithmId": "my_algorithm",
 
@@ -13,18 +19,14 @@
   "version": "0.1.0",
   "author": "你的名字",
 
-  // 功能归属，取值必须是 Config/capabilities.json 里已注册的 id。
-  // 已有 capabilities 时 category 可以省略。
-  "capabilities": ["tabular.regression"],
+  "capabilities": ["general.regression"],
 
   "entryPoint": "algorithm.py:run",
 
   "runtime": {
-    // 必须是 Config/python-environments.json 里已存在的环境 id。
     "environmentId": "scientific-base"
   },
 
-  // 界面据此做运行前校验，并按此把目标列/特征列写进 request.json。
   "preprocessing": {
     "needsTarget": true,
     "needsFeatures": true,
@@ -49,8 +51,6 @@
     }
   ],
 
-  // 参数区按 group 自动分组，按 type 自动渲染控件。
-  // 下面的 8 个参数覆盖了全部可用类型，复制时删掉用不到的即可。
   "parameters": [
     {
       "name": "train_ratio",
@@ -87,7 +87,6 @@
       "group": "数据预处理"
     },
     {
-      // 单列选择：候选项由当前数据表自动填充，不需要自己写 options。
       "name": "group_column",
       "label": "分组列",
       "type": "column",
@@ -96,7 +95,6 @@
       "group": "数据预处理"
     },
     {
-      // 多列选择：值为字符串数组，界面上是带「全选/全不选」的复选框列表。
       "name": "extra_columns",
       "label": "附加输出列",
       "type": "multicolumn",
@@ -105,7 +103,6 @@
       "group": "数据预处理"
     },
     {
-      // 目录选择：弹原生选文件夹对话框。
       "name": "model_directory",
       "label": "模型保存目录",
       "type": "directory",
@@ -114,7 +111,6 @@
       "group": "输出"
     },
     {
-      // 文件选择：弹原生选文件对话框，会校验文件是否存在。
       "name": "pretrained_model",
       "label": "预训练模型",
       "type": "file",

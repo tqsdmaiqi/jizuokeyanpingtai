@@ -5,8 +5,8 @@
   "name": "随机森林回归",
   "method": "随机森林",
   "category": "回归",
-  "capabilities": ["tabular.regression"],
-  "description": "用属性预测连续型目标值，采用随机森林集成，抗噪声、无需精细调参，适合作为回归任务的基线模型。",
+  "capabilities": ["general.regression"],
+  "description": "用属性预测连续型目标值，随机森林集成，适合作为回归基线。",
   "version": "1.0.0",
   "author": "科研小宝藏",
   "entryPoint": "algorithm.py:run",
@@ -19,8 +19,8 @@
     "numericOnly": true
   },
   "ui": {
-    "hint": "先用相关性分析挑出与目标响应明显的属性，再配置森林规模。",
-    "resultHint": "关注验证集 MAE、RMSE 与 R²；验证集很小时 R² 参考价值有限。"
+    "hint": "先用相关性分析筛出与目标响应明显的属性。",
+    "resultHint": "关注 MAE、RMSE 与 R²。"
   },
   "inputs": [
     {
@@ -28,7 +28,7 @@
       "label": "输入数据表",
       "type": "table",
       "required": true,
-      "description": "CSV 或 Excel 表格，需包含目标列与特征列。",
+      "description": "CSV 或 Excel 表格，含目标列与数值特征列。",
       "formats": [".csv", ".xlsx", ".xls"]
     }
   ],
@@ -59,8 +59,7 @@
       "default": 0,
       "min": 0,
       "max": 50,
-      "group": "模型参数",
-      "description": "0 表示不限制深度"
+      "group": "模型参数"
     },
     {
       "name": "min_samples_leaf",
@@ -79,5 +78,19 @@
       "options": ["删除缺失行", "均值填充", "中位数填充"],
       "group": "数据预处理"
     }
-  ]
+  ],
+  "optimization": {
+    "enabled": true,
+    "methods": ["random"],
+    "defaultTrials": 20,
+    "supportedMetrics": ["rmse", "r2", "mae"],
+    "defaultMetric": "rmse",
+    "supportedValidation": ["holdout"],
+    "defaultValidation": "holdout",
+    "parameters": [
+      { "name": "n_estimators", "min": 100, "max": 1000, "step": 50 },
+      { "name": "max_depth", "min": 3, "max": 30, "step": 1 },
+      { "name": "min_samples_leaf", "min": 1, "max": 10, "step": 1 }
+    ]
+  }
 }

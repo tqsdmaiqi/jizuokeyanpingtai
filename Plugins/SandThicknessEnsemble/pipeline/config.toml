@@ -1,0 +1,193 @@
+# ======================================================================
+# 砂厚预测流程参数（唯一配置源）
+# ----------------------------------------------------------------------
+# 说明：
+#   · 本文件由 code/config.py 读取（Python 内置 tomllib），脚本里不写死任何数字；
+#   · 环境变量优先级高于本文件，见文件末尾「环境变量覆盖」；
+#   · 路径写相对项目根目录的路径即可，也可写绝对路径。
+# ======================================================================
+
+[paths]
+data_root = "DF"            # 输入根目录：<层位>/属性文件 与 <层位>/砂厚.csv
+out_root = "DF_OUTput"      # 输出根目录
+label_file = "砂厚.csv"     # 每个层位目录下的井位标签文件名
+label_target = "砂厚"       # 目标列名
+key_cols = ["x", "y"]       # 网格主键
+
+[run]
+layers = ["IA", "IIb"]      # 数据集里全部层位
+only_first_layer = true     # true=只跑第一个层位
+seed = 2024                 # 全局随机种子
+device = "auto"             # auto / cpu / cuda
+test_mode = true            # true=快速自测（产物自动加 _test 后缀）
+test_suffix = "_test"       # 自测产物后缀
+
+# ---- 多数据集开关 ----------------------------------------------------
+run_all_datasets = false    # true=依次跑下方 [[datasets]] 里 enabled=true 的全部数据集
+datasets_to_run = []        # 非空时只跑这几个名字（优先级高于 enabled）
+
+# ======================================================================
+# 多数据集定义（每段一个数据集，字段可省：省则沿用上面 [paths]/[run] 的值）
+#   · name       数据集名（日志与 --dataset 用）
+#   · enabled    是否参与 --all-datasets
+#   · data_root  输入根目录（相对于项目根，或绝对路径）
+#   · out_root   输出根目录（建议每个数据集分开，方便 A/B 对比）
+#   · layers     该数据集的层位
+#   · test_mode / use_xy_features / selected_only  可选覆盖（不写则用全局值）
+# ======================================================================
+[[datasets]]
+name = "df_ia"
+enabled = true
+data_root = "DF"
+out_root = "DF_OUTput"
+layers = ["IA"]
+
+[[datasets]]
+name = "df_ia_noXY"         # A/B 对照：特征里去掉坐标
+enabled = true
+data_root = "DF"
+out_root = "DF_OUTput_noXY"
+layers = ["IA"]
+use_xy_features = false
+
+[[datasets]]
+name = "df_all_layers"      # 两层一起跑
+enabled = false
+data_root = "DF"
+out_root = "DF_OUTput_all"
+layers = ["IA", "IIb"]
+
+# ----------------------------------------------------------------------
+# 阶段 1：属性文件解析
+# ----------------------------------------------------------------------
+[attributes]
+row0_at_ymax = true         # FSASCI 首行是否在最北；若成图南北镜像就改 false
+skip_identical = true       # 内容完全相同的属性文件只保留第一个（SHA-256 判定）
+nodata_threshold = 1.0e30   # |value| 超过它视为无效值
+surface_tol = 1.0e-3        # 值域≈FSLIMI 的 z 范围 → 判定为层面(深度)而非振幅
+skip_ext = [".zip", ".csv", ".xlsx", ".xls", ".py", ".ipynb", ".md", ".json", ".txt"]
+raw_cols = ["x", "y", "attr_val", "inline", "crossline"]   # 旧五列散点文本的列名
+
+# ----------------------------------------------------------------------
+# 阶段 2~4：合并与清洗
+# ----------------------------------------------------------------------
+[merge]
+round_digits = 3            # x/y 四舍五入后再匹配，消除浮点误差
+merge_how = "inner"         # inner=交集 / outer=并集
+out_decimals = 3            # 属性输出保留小数位
+zero_rule = "any"           # any=任一属性为 0 即删该行；all=全部为 0 才删
+
+# ----------------------------------------------------------------------
+# 阶段 5：井点取样
+# ----------------------------------------------------------------------
+[wells]
+sample_method = "nearest"     # nearest=最近节点 / bilinear=双线性插值
+search_valid_radius_m = 150.0 # 最近节点无效时在该半径内回退；0=不回退
+
+# ----------------------------------------------------------------------
+# 阶段 6：特征筛选
+# ----------------------------------------------------------------------
+[features]
+top_k = 5                     # 选前几个属性
+mi_random_state = 42          # 互信息的随机种子
+mi_n_neighbors = 3            # 互信息 kNN 近邻数（样本少别设大）
+min_samples_for_selection = 10# 样本少于它就不剪枝
+selected_only = true          # 建模是否只用入选属性
+
+# ----------------------------------------------------------------------
+# 阶段 7：虚拟样本
+# ----------------------------------------------------------------------
+[virtual_samples]
+radius_base = 50.0            # 基础半径(m)，默认 1 个网格间距
+radius_mode = "fixed"         # fixed=固定半径 / well_spacing=按井间距自适应
+ring_scales = [0.5, 1.0, 1.5] # 多尺度环系数
+angle_step = 15               # 方位角步长(度)
+ring_weight_decay = 0.7       # 样本权重随环半径衰减：w=exp(-DECAY*(scale-min))
+idw_power = 2.0               # 反距离幂次
+k_search = 8                  # IDW 近邻节点数
+max_neighbor_dist_m = 100.0   # 最近节点超此距离 → 认为落在空洞，丢弃
+min_spacing_m = 10.0          # 不同井候选点去重的最小间距
+
+# ----------------------------------------------------------------------
+# 阶段 8：模型与训练
+# ----------------------------------------------------------------------
+[model]
+use_xy_features = true        # 坐标是否作为特征（做 A/B 对比时改 false）
+n_models = 10                 # 最终集成网络个数
+cv_n_models = 3               # 交叉验证每折的集成个数
+full_batch = true             # 样本少时全批训练最快
+batch_size = 32               # full_batch=false 时才生效
+epochs = 1200
+early_stop_patience = 150
+val_frac = 0.2                # 早停验证集占比（按井分组划出）
+use_sample_weight = false     # 是否启用环半径加权 MSE
+
+[model.params]                # 网络结构与优化器默认值（可被 [search] 覆盖）
+hidden_dim = 16
+dropout = 0.5
+lr = 5.0e-4
+weight_decay = 1.0e-3
+
+# ----------------------------------------------------------------------
+# 阶段 9：超参搜索
+# ----------------------------------------------------------------------
+[search]
+n_trials = 12
+epochs = 400
+patience = 100
+seeds = [7, 17, 27]           # 每个 trial 多 seed 平均，压掉初始化噪声
+retrain_with_best = true
+
+[search.space]                # batch_size 不参与搜索：full_batch=true 时它不生效
+hidden_dim = [8, 16, 32]
+dropout = [0.2, 0.35, 0.5]
+lr = [1.0e-3, 5.0e-4, 2.0e-4]
+weight_decay = [0.0, 1.0e-3, 1.0e-2]
+
+# ----------------------------------------------------------------------
+# 阶段 10~11：图件
+# ----------------------------------------------------------------------
+[figure]
+dpi = 600
+cn_fonts = ["Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "WenQuanYi Zen Hei", "PingFang SC"]
+fill_max_cells = 5            # 出图时空洞填充的最大扩散格数
+
+# ----------------------------------------------------------------------
+# 阶段 13：清理
+# ----------------------------------------------------------------------
+[cleanup]
+enabled = true
+dirs = ["single", "merged"]
+files = ["virtual_samples.csv"]
+
+# ----------------------------------------------------------------------
+# 自测模式下的规模缩放（test_mode=true 时覆盖上面的正式值）
+# ----------------------------------------------------------------------
+[test_mode_overrides]
+n_models = 2
+cv_n_models = 1
+epochs = 120
+early_stop_patience = 60
+n_trials = 2
+search_epochs = 100
+search_patience = 50
+search_seeds = [7]
+
+# ======================================================================
+# 环境变量覆盖（优先级最高，改配置推荐用这个，不必改文件）
+# ----------------------------------------------------------------------
+#   SAND_CONFIG             指定其它 toml 文件路径
+#   SAND_DATA_ROOT          输入根目录
+#   SAND_OUT_ROOT           结果根目录
+#   SAND_LAYERS             参与流程的层位，如 "IA" 或 "IA,IIb"
+#   SAND_ONLY_FIRST_LAYER   1/0
+#   SAND_TEST_MODE          1/0
+#   SAND_ROW0_AT_YMAX       1/0（南北方向若镜像就设 0）
+#   SAND_SKIP_IDENTICAL     1/0
+#   SAND_SELECTED_ONLY      1/0
+#   SAND_USE_XY             1/0
+#   SAND_SAMPLE_WEIGHT      1/0
+#   SAND_SEED               随机种子
+#   SAND_DEVICE             auto / cpu / cuda
+#   SAND_CLEAN_INTERMEDIATE 1/0
+# ======================================================================

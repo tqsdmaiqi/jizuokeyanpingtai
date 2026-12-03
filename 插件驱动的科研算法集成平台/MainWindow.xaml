@@ -6,7 +6,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="clr-namespace:插件驱动的科研算法集成平台"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    Title="科研小宝藏 · 结果图增强版"
+    Title="科研小宝藏"
     Width="1440"
     Height="900"
     MinWidth="1180"
@@ -281,12 +281,39 @@
 
                         <Grid Grid.Row="0" Margin="0,0,0,12">
                             <TextBlock Style="{StaticResource SectionTitleStyle}" Text="功能导航" />
-                            <TextBlock
-                                x:Name="PluginCountText"
+                            <StackPanel
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
-                                Style="{StaticResource MutedTextStyle}"
-                                Text="0 个功能 / 0 个算法" />
+                                Orientation="Horizontal">
+                                <TextBlock
+                                    x:Name="PluginCountText"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource MutedTextStyle}"
+                                    Text="0 个任务 / 0 个算法" />
+                                <Button
+                                    Padding="6,2"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Click="NavGroupExpandAll_Click"
+                                    Content="展开"
+                                    Cursor="Hand"
+                                    FontSize="11"
+                                    Foreground="{StaticResource PrimaryBrush}"
+                                    Tag="expand"
+                                    ToolTip="展开全部任务分组" />
+                                <Button
+                                    Padding="6,2"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Click="NavGroupExpandAll_Click"
+                                    Content="收起"
+                                    Cursor="Hand"
+                                    FontSize="11"
+                                    Foreground="{StaticResource PrimaryBrush}"
+                                    Tag="collapse"
+                                    ToolTip="收起全部任务分组" />
+                            </StackPanel>
                         </Grid>
 
                         <TextBox
@@ -296,7 +323,7 @@
                             Margin="0,0,0,10"
                             Style="{StaticResource RoundedTextBoxStyle}"
                             TextChanged="PluginSearch_TextChanged"
-                            ToolTip="按算法名、功能名、分类描述筛选" />
+                            ToolTip="按算法名、任务名、分类描述筛选" />
 
                         <WrapPanel
                             x:Name="GroupFilterPanel"
@@ -319,14 +346,63 @@
                                             <Setter Property="Template">
                                                 <Setter.Value>
                                                     <ControlTemplate TargetType="GroupItem">
-                                                        <StackPanel Margin="0,6,0,2">
-                                                            <TextBlock
-                                                                Margin="10,0,0,4"
-                                                                FontSize="11"
-                                                                FontWeight="SemiBold"
-                                                                Foreground="{StaticResource TextMutedBrush}"
-                                                                Text="{Binding Name}" />
-                                                            <ItemsPresenter />
+                                                        <StackPanel Margin="0,4,0,2">
+                                                            <!--  分组头：点击整行切换展开/收起  -->
+                                                            <Button
+                                                                MinHeight="30"
+                                                                Padding="8,4"
+                                                                HorizontalContentAlignment="Stretch"
+                                                                Background="Transparent"
+                                                                BorderThickness="0"
+                                                                Click="NavGroupHeader_Click"
+                                                                Cursor="Hand">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock
+                                                                        x:Name="Chevron"
+                                                                        Margin="0,0,6,0"
+                                                                        VerticalAlignment="Center"
+                                                                        FontSize="10"
+                                                                        Foreground="{StaticResource TextMutedBrush}"
+                                                                        Text="▾" />
+                                                                    <TextBlock
+                                                                        Grid.Column="1"
+                                                                        VerticalAlignment="Center"
+                                                                        FontSize="12"
+                                                                        FontWeight="SemiBold"
+                                                                        Foreground="{StaticResource TextPrimaryBrush}"
+                                                                        Text="{Binding Name.Label}"
+                                                                        TextTrimming="CharacterEllipsis" />
+                                                                    <Border
+                                                                        Grid.Column="2"
+                                                                        Margin="6,0,0,0"
+                                                                        Padding="7,1"
+                                                                        VerticalAlignment="Center"
+                                                                        Background="#EEF3FB"
+                                                                        CornerRadius="8">
+                                                                        <TextBlock
+                                                                            FontSize="10"
+                                                                            Foreground="{StaticResource TextMutedBrush}"
+                                                                            Text="{Binding Name.Count}" />
+                                                                    </Border>
+                                                                </Grid>
+                                                            </Button>
+                                                            <!--  收起时把算法条目隐藏  -->
+                                                            <ItemsPresenter x:Name="Items">
+                                                                <ItemsPresenter.Style>
+                                                                    <Style TargetType="ItemsPresenter">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Name.IsExpanded}" Value="False">
+                                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </ItemsPresenter.Style>
+                                                            </ItemsPresenter>
                                                         </StackPanel>
                                                     </ControlTemplate>
                                                 </Setter.Value>
@@ -337,29 +413,39 @@
                             </ListBox.GroupStyle>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Padding="10,10,10,10">
-                                        <StackPanel Margin="0,0,8,0">
-                                            <TextBlock
-                                                FontSize="13"
-                                                FontWeight="SemiBold"
-                                                Foreground="{StaticResource TextPrimaryBrush}"
-                                                Text="{Binding Name}"
-                                                TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
-                                                Margin="0,3,0,0"
-                                                FontSize="11"
-                                                Foreground="{StaticResource TextMutedBrush}"
-                                                Text="{Binding Meta}"
-                                                TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
-                                                Margin="0,4,0,0"
-                                                FontSize="11"
-                                                Foreground="{StaticResource DangerBrush}"
-                                                Text="{Binding Error}"
-                                                TextWrapping="Wrap"
-                                                Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
-                                        </StackPanel>
-                                    </Border>
+                                    <StackPanel>
+                                        <!--  组内二级标题：具体任务名（数量）  -->
+                                        <TextBlock
+                                            Margin="18,2,0,4"
+                                            FontSize="11"
+                                            Foreground="{StaticResource TextMutedBrush}"
+                                            Text="{Binding CapabilityHeader}"
+                                            TextTrimming="CharacterEllipsis"
+                                            Visibility="{Binding ShowCapabilityHeader, Converter={StaticResource BoolToVisibility}}" />
+                                        <Border Padding="16,8,10,8">
+                                            <StackPanel Margin="0,0,8,0">
+                                                <TextBlock
+                                                    FontSize="13"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{StaticResource TextPrimaryBrush}"
+                                                    Text="{Binding Plugin.Name}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                                <TextBlock
+                                                    Margin="0,3,0,0"
+                                                    FontSize="11"
+                                                    Foreground="{StaticResource TextMutedBrush}"
+                                                    Text="{Binding Plugin.Meta}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                                <TextBlock
+                                                    Margin="0,4,0,0"
+                                                    FontSize="11"
+                                                    Foreground="{StaticResource DangerBrush}"
+                                                    Text="{Binding Plugin.Error}"
+                                                    TextWrapping="Wrap"
+                                                    Visibility="{Binding Plugin.HasError, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
@@ -381,7 +467,7 @@
                             Click="CleanTemp_Click"
                             Content="文件清理"
                             Style="{StaticResource GhostButtonStyle}"
-                            ToolTip="查看缓存/日志/运行结果的磁盘占用，清理临时缓存与过期日志；历史运行结果需手动勾选后删除。" />
+                            ToolTip="清理临时缓存与过期日志；历史运行结果需手动勾选后删除。" />
                     </Grid>
                 </Border>
 
@@ -440,6 +526,15 @@
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     Visibility="Collapsed" />
                                 <Button
+                                    x:Name="OptimizeHyperparametersButton"
+                                    Margin="8,0,8,0"
+                                    Click="OptimizeHyperparameters_Click"
+                                    Content="参数优化"
+                                    IsEnabled="False"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    ToolTip="该算法未声明参数优化信息。"
+                                    Visibility="Collapsed" />
+                                <Button
                                     x:Name="RunAlgorithmButton"
                                     Click="RunAlgorithm_Click"
                                     Content="▶  运行算法"
@@ -463,10 +558,6 @@
                                             FontWeight="Bold"
                                             Foreground="{StaticResource TextPrimaryBrush}"
                                             Text="把一个算法放进 Plugins，即可直接运行" />
-                                        <TextBlock
-                                            Margin="0,0,0,24"
-                                            Style="{StaticResource MutedTextStyle}"
-                                            Text="01  选择算法    ·    02  配置并运行    ·    03  保留结果" />
                                         <StackPanel Orientation="Horizontal">
                                             <Button
                                                 Click="RefreshPlugins_Click"
@@ -546,103 +637,6 @@
                                         </Grid>
                                         <StackPanel x:Name="DataInputHost" Margin="0,16,0,0" />
                                         <controls:DataProfileView x:Name="DataProfileView" Margin="0,14,0,0" />
-
-                                        <Border
-                                            x:Name="CleanPanel"
-                                            Margin="0,14,0,0"
-                                            Padding="14"
-                                            Background="{StaticResource SoftBrush}"
-                                            BorderBrush="{StaticResource LineBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="8"
-                                            Visibility="Collapsed">
-                                            <StackPanel>
-                                                <Expander IsExpanded="False">
-                                                    <Expander.Header>
-                                                        <StackPanel>
-                                                            <TextBlock
-                                                                FontSize="13"
-                                                                FontWeight="SemiBold"
-                                                                Foreground="{StaticResource TextPrimaryBrush}"
-                                                                Text="冗余数据检测与清理副本" />
-                                                            <TextBlock
-                                                                x:Name="CleanHeaderText"
-                                                                Style="{StaticResource MutedTextStyle}"
-                                                                Text="原始数据只读，清理结果只写入副本" />
-                                                        </StackPanel>
-                                                    </Expander.Header>
-                                                    <StackPanel Margin="0,10,0,0">
-                                                        <TextBlock
-                                                            x:Name="CleanSummaryText"
-                                                            FontSize="12"
-                                                            Foreground="{StaticResource TextPrimaryBrush}"
-                                                            TextWrapping="Wrap" />
-                                                        <TextBlock
-                                                            x:Name="CleanOriginalText"
-                                                            Margin="0,6,0,0"
-                                                            FontSize="11"
-                                                            Foreground="{StaticResource SuccessBrush}"
-                                                            TextWrapping="Wrap"
-                                                            Visibility="Collapsed" />
-                                                        <StackPanel x:Name="CleanDetailPanel" Margin="0,8,0,0" />
-
-                                                        <TextBlock
-                                                            Margin="0,14,0,6"
-                                                            Style="{StaticResource MutedTextStyle}"
-                                                            Text="生成副本时如何处理（重复的行/列只在副本里去掉，原文件一个字节都不动）"
-                                                            TextWrapping="Wrap" />
-                                                        <WrapPanel>
-                                                            <CheckBox
-                                                                x:Name="CleanDropDuplicateCheck"
-                                                                Margin="0,4,18,4"
-                                                                Content="去掉完全重复的行"
-                                                                FontSize="12"
-                                                                Foreground="{StaticResource TextPrimaryBrush}"
-                                                                IsChecked="True" />
-                                                            <CheckBox
-                                                                x:Name="CleanDropEmptyCheck"
-                                                                Margin="0,4,18,4"
-                                                                Content="去掉全空列"
-                                                                FontSize="12"
-                                                                Foreground="{StaticResource TextPrimaryBrush}"
-                                                                IsChecked="True" />
-                                                            <CheckBox
-                                                                x:Name="CleanDropConstantCheck"
-                                                                Margin="0,4,0,4"
-                                                                Content="去掉常量列（默认只报告，不动手）"
-                                                                FontSize="12"
-                                                                Foreground="{StaticResource TextPrimaryBrush}" />
-                                                        </WrapPanel>
-
-                                                        <Grid Margin="0,12,0,0">
-                                                            <TextBlock
-                                                                VerticalAlignment="Center"
-                                                                Style="{StaticResource MutedTextStyle}"
-                                                                Text="副本位置：未选择" />
-                                                        </Grid>
-                                                        <WrapPanel Margin="0,8,0,0">
-                                                            <Button
-                                                                x:Name="CleanDetectButton"
-                                                                Click="CleanDetect_Click"
-                                                                Content="检测冗余数据"
-                                                                Style="{StaticResource SecondaryButtonStyle}" />
-                                                            <Button
-                                                                x:Name="CleanGenerateButton"
-                                                                Margin="10,0,0,0"
-                                                                Click="CleanGenerate_Click"
-                                                                Content="生成清理副本…"
-                                                                Style="{StaticResource PrimaryButtonStyle}" />
-                                                        </WrapPanel>
-                                                        <TextBlock
-                                                            x:Name="CleanStatusText"
-                                                            Margin="0,8,0,0"
-                                                            FontSize="11"
-                                                            Foreground="{StaticResource TextMutedBrush}"
-                                                            TextWrapping="Wrap" />
-                                                    </StackPanel>
-                                                </Expander>
-                                            </StackPanel>
-                                        </Border>
                                     </StackPanel>
                                 </Border>
 
@@ -661,12 +655,6 @@
                                                 Style="{StaticResource MutedTextStyle}"
                                                 Text="" />
                                         </Grid>
-                                        <TextBlock
-                                            Margin="0,10,0,0"
-                                            Style="{StaticResource MutedTextStyle}"
-                                            Text="先勾选参与分析的属性，算出相关性后再据此挑选响应明显的属性进入建模。"
-                                            TextWrapping="Wrap" />
-
                                         <Grid Margin="0,12,0,6">
                                             <TextBlock
                                                 FontSize="13"
@@ -726,7 +714,7 @@
                                                 Content="回填建模特征"
                                                 IsEnabled="False"
                                                 Style="{StaticResource GhostButtonStyle}"
-                                                ToolTip="把相关性较强（|r| ≥ 0.2）的属性自动勾进“3 建模特征”" />
+                                                ToolTip="自动勾选 |r| ≥ 0.2 的属性" />
                                             <TextBlock
                                                 x:Name="CorrelationStepStatus"
                                                 Margin="12,0,0,0"
@@ -761,11 +749,6 @@
                                                     Style="{StaticResource GhostButtonStyle}" />
                                             </StackPanel>
                                         </Grid>
-                                        <TextBlock
-                                            Margin="0,10,0,0"
-                                            Style="{StaticResource MutedTextStyle}"
-                                            Text="参考上一步的相关性结果，只勾选与目标列响应明显的属性参与建模。"
-                                            TextWrapping="Wrap" />
                                         <Border
                                             MinWidth="420"
                                             MaxWidth="760"
@@ -800,6 +783,116 @@
                                             <TextBlock Style="{StaticResource SectionTitleStyle}" Text="4  参数配置" />
                                         </Grid>
                                         <StackPanel x:Name="ParameterHost" Margin="0,14,0,0" />
+                                        <StackPanel
+                                            x:Name="OptimizationPanel"
+                                            Margin="0,6,0,0"
+                                            Visibility="Collapsed">
+                                            <TextBlock
+                                                Margin="0,8,0,10"
+                                                FontSize="13"
+                                                FontWeight="SemiBold"
+                                                Foreground="{StaticResource TextPrimaryBrush}"
+                                                Text="参数优化" />
+                                            <TextBlock
+                                                FontSize="11"
+                                                Foreground="{StaticResource TextMutedBrush}"
+                                                Text="在当前数据上用随机搜索试若干组参数，取指标最好的一组。"
+                                                TextWrapping="Wrap" />
+                                            <Grid Margin="0,10,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
+                                                    <TextBlock Style="{StaticResource MutedTextStyle}" Text="方法" />
+                                                    <ComboBox
+                                                        x:Name="OptimizationMethodCombo"
+                                                        MinWidth="96"
+                                                        FontSize="13"
+                                                        SelectionChanged="OptimizationConfig_Changed" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Margin="0,0,16,0">
+                                                    <TextBlock Style="{StaticResource MutedTextStyle}" Text="指标" />
+                                                    <ComboBox
+                                                        x:Name="OptimizationMetricCombo"
+                                                        MinWidth="96"
+                                                        FontSize="13"
+                                                        SelectionChanged="OptimizationConfig_Changed" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Margin="0,0,16,0">
+                                                    <TextBlock Style="{StaticResource MutedTextStyle}" Text="验证策略" />
+                                                    <ComboBox
+                                                        x:Name="OptimizationValidationCombo"
+                                                        MinWidth="96"
+                                                        FontSize="13"
+                                                        SelectionChanged="OptimizationConfig_Changed" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="3" Margin="0,0,16,0">
+                                                    <TextBlock Style="{StaticResource MutedTextStyle}" Text="搜索次数" />
+                                                    <TextBox
+                                                        x:Name="OptimizationTrialsBox"
+                                                        MinWidth="64"
+                                                        FontSize="13"
+                                                        Text="20"
+                                                        TextChanged="OptimizationConfig_Changed" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="4" Margin="0,0,16,0">
+                                                    <TextBlock Style="{StaticResource MutedTextStyle}" Text="随机种子" />
+                                                    <TextBox
+                                                        x:Name="OptimizationSeedBox"
+                                                        MinWidth="64"
+                                                        FontSize="13"
+                                                        Text="42"
+                                                        TextChanged="OptimizationConfig_Changed" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <TextBlock
+                                                x:Name="OptimizationScopeText"
+                                                Margin="0,10,0,0"
+                                                FontSize="11"
+                                                Foreground="{StaticResource TextMutedBrush}"
+                                                TextWrapping="Wrap" />
+                                            <TextBlock
+                                                x:Name="OptimizationErrorText"
+                                                Margin="0,6,0,0"
+                                                FontSize="12"
+                                                Foreground="{StaticResource DangerBrush}"
+                                                TextWrapping="Wrap"
+                                                Visibility="Collapsed" />
+                                            <StackPanel
+                                                x:Name="OptimizationActionPanel"
+                                                Margin="0,12,0,0"
+                                                Orientation="Horizontal">
+                                                <Button
+                                                    x:Name="StartOptimizationButton"
+                                                    Click="StartOptimization_Click"
+                                                    Content="开始优化"
+                                                    Style="{StaticResource PrimaryButtonStyle}" />
+                                                <Button
+                                                    x:Name="ApplyBestParametersButton"
+                                                    Margin="8,0,0,0"
+                                                    Click="ApplyBestParameters_Click"
+                                                    Content="应用最优参数到参数配置"
+                                                    Style="{StaticResource SecondaryButtonStyle}"
+                                                    Visibility="Collapsed" />
+                                                <Button
+                                                    x:Name="CloseOptimizationResultButton"
+                                                    Margin="8,0,0,0"
+                                                    Click="CloseOptimizationResult_Click"
+                                                    Content="关闭优化结果"
+                                                    Style="{StaticResource SecondaryButtonStyle}"
+                                                    Visibility="Collapsed" />
+                                            </StackPanel>
+                                            <TextBlock
+                                                x:Name="OptimizationStatusText"
+                                                Margin="0,10,0,0"
+                                                Style="{StaticResource MutedTextStyle}"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
 
@@ -850,12 +943,6 @@
                                                                         FontWeight="SemiBold"
                                                                         Foreground="{StaticResource TextPrimaryBrush}"
                                                                         Text="多格式导出" />
-                                                                    <TextBlock
-                                                                        x:Name="ExportHintText"
-                                                                        Margin="0,6,0,0"
-                                                                        Style="{StaticResource MutedTextStyle}"
-                                                                        Text="把结果另存为 CSV / Excel / PNG / SVG / JSON。只写入你选定的位置，运行目录里的正式结果保持原样。"
-                                                                        TextWrapping="Wrap" />
                                                                     <Grid Margin="0,12,0,0">
                                                                         <Grid.ColumnDefinitions>
                                                                             <ColumnDefinition Width="*" />
@@ -981,7 +1068,7 @@
                                                     x:Name="HistoryHintText"
                                                     Margin="0,6,0,0"
                                                     Style="{StaticResource MutedTextStyle}"
-                                                    Text="运行记录会写入当前项目 Runs 目录；归档只打标记，不删除任何结果文件。" />
+                                                    Text="" />
                                             </StackPanel>
                                         </Expander>
                                     </StackPanel>

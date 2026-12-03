@@ -89,6 +89,89 @@ public partial class MainWindow
         var tab = new TabItem { Header = title, Tag = "dynamic", Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Foreground = (Brush)FindResource("TextPrimaryBrush"), MaxHeight = 540, Padding = new Thickness(10) } };
         ResultTabs.Items.Add(tab); return tab;
     }
+
+    /// <summary>
+    /// 渲染插件声明的图件（result.json 的 visualizations）。
+    ///
+    /// 这里是「新增图件无需改基座」的落点：本方法对任何插件、任何模板都是同一段代码，
+    /// 图件数量、模板种类、列映射全部来自 result.json，C# 里不做任何按算法 ID 的分支。
+    /// 没有声明图件时不建空 Tab。
+    /// </summary>
+    private TabItem? RenderVisualizationTab(PluginRunResult result, RunContext context, int generation)
+    {
+        if (result.Visualizations.Count == 0) return null;
+
+        var charts = new TabControl();
+        var failures = new List<string>();
+        foreach (var spec in result.Visualizations)
+        {
+            if (generation != _resultGeneration) return null;
+            var (view, error) = _visualizations.Render(spec, context.ArtifactsDirectory);
+            if (view is null)
+            {
+                var hint = new StackPanel { Margin = new Thickness(4) };
+                hint.Children.Add(new TextBlock
+                {
+                    Text = $"图件「{spec.DisplayTitle}」未能渲染",
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = (Brush)FindResource("WarningBrush")
+                });
+                hint.Children.Add(new TextBlock { Text = $"模板：{spec.Template}", Style = (Style)FindResource("MutedTextStyle"), Margin = new Thickness(0, 4, 0, 0) });
+                hint.Children.Add(new TextBlock { Text = error ?? "未知原因", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+                charts.Items.Add(new TabItem { Header = spec.DisplayTitle, Content = hint });
+                failures.Add($"图件「{spec.DisplayTitle}」：{error}");
+                continue;
+            }
+
+            var panel = new StackPanel();
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            if (view is Controls.Visualization.PlotBase plot)
+            {
+                bar.Children.Add(ToolButton("放大", () => plot.ZoomIn()));
+                bar.Children.Add(ToolButton("缩小", () => plot.ZoomOut()));
+                bar.Children.Add(ToolButton("重置视图", plot.ResetView));
+                bar.Children.Add(ToolButton("保存图片", () => SaveVisualizationPng(plot, spec.DisplayTitle)));
+            }
+            bar.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(spec.Note) ? $"数据：{Path.GetFileName(spec.Data)}" : $"数据：{Path.GetFileName(spec.Data)} ｜ {spec.Note}",
+                Style = (Style)FindResource("MutedTextStyle"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            panel.Children.Add(bar);
+            panel.Children.Add(view);
+            charts.Items.Add(new TabItem { Header = spec.DisplayTitle, Content = panel });
+        }
+
+        if (charts.Items.Count == 0) return null;
+        var tab = AddResultTab("图件", charts);
+        if (failures.Count > 0) EvaluationText.Text += "\n" + string.Join("\n", failures);
+        return tab;
+
+        Button ToolButton(string text, Action action)
+        {
+            var button = new Button
+            {
+                Content = text,
+                Style = (Style)FindResource("SecondaryButtonStyle"),
+                Margin = new Thickness(0, 0, 6, 0),
+                Padding = new Thickness(10, 4, 10, 4)
+            };
+            button.Click += (_, _) => { try { action(); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "图件操作失败"); } };
+            return button;
+        }
+    }
+
+    /// <summary>保存图件 PNG：走 PlotBase.CreateExportCopy，避免把缩放平移状态带进图片。</summary>
+    private void SaveVisualizationPng(Controls.Visualization.PlotBase plot, string title)
+    {
+        var dialog = new SaveFileDialog { Filter = "PNG 图片|*.png", FileName = (string.IsNullOrWhiteSpace(title) ? "图件" : title) + ".png" };
+        if (dialog.ShowDialog(this) != true) return;
+        SavePlotPng(plot, dialog.FileName);
+    }
+
     private async void RenderResultTabs(PluginRunResult result, RunContext context)
     {
         var generation = ++_resultGeneration;
@@ -115,6 +198,7 @@ public partial class MainWindow
             foreach (var artifact in imageArtifacts) images.Children.Add(BuildResultItem(new ResultItem { Type = "image", Title = artifact.Name, Path = artifact.Path }));
             AddResultTab("图表（文件）", images);
         }
+
         SpatialVisualizationConfig? config = null;
         try
         {
@@ -170,6 +254,15 @@ public partial class MainWindow
         {
             var chartTab = AddResultTab("图表", charts);
             ResultTabs.SelectedItem = chartTab;
+            ResultSection.BringIntoView();
+        }
+
+        // 统一绘图描述：插件在 result.json 里声明 visualizations，这里统一按模板渲染。
+        // 声明了图件时优先展示「图件」Tab，旧的内置「图表」Tab 保留作为兼容回退。
+        var visualizationTab = RenderVisualizationTab(result, context, generation);
+        if (visualizationTab is not null)
+        {
+            ResultTabs.SelectedItem = visualizationTab;
             ResultSection.BringIntoView();
         }
         if (tables.Items.Count > 0) AddResultTab("结果数据（完整文件）", tables);

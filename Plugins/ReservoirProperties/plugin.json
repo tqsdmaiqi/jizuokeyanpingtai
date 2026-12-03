@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 2,
+  "id": "reservoir_properties",
+  "algorithmId": "reservoir_properties_gbrt",
+  "name": "储层物性预测（孔隙度/渗透度回归）",
+  "method": "GBRT 梯度提升回归 + MinMax 归一化",
+  "category": "回归",
+  "capabilities": ["reservoir.properties"],
+  "description": "用测井/地质特征回归预测储层物性（孔隙度、渗透率等）。",
+  "version": "1.0.0",
+  "author": "科研小宝藏",
+  "entryPoint": "algorithm.py:run",
+  "runtime": {
+    "environmentId": "scientific-base"
+  },
+  "preprocessing": {
+    "needsTarget": true,
+    "needsFeatures": true,
+    "targetKind": "numeric",
+    "missingPolicy": "drop",
+    "numericOnly": true
+  },
+  "ui": {
+    "hint": "目标列选要预测的物性，特征列建议先做相关性筛选。",
+    "resultHint": "重点关注 MAE、RMSE 与 R²。"
+  },
+  "inputs": [
+    {
+      "name": "data",
+      "label": "输入数据表",
+      "type": "table",
+      "required": true,
+      "description": "CSV 或 Excel 表格，含目标物性列与数值特征列。",
+      "formats": [".csv", ".xlsx", ".xls"]
+    }
+  ],
+  "parameters": [
+    {
+      "name": "train_ratio",
+      "label": "训练集比例",
+      "type": "number",
+      "default": 0.75,
+      "min": 0.5,
+      "max": 0.95,
+      "step": 0.05,
+      "group": "数据切分"
+    },
+    {
+      "name": "search_mode",
+      "label": "超参数策略",
+      "type": "enum",
+      "default": "网格搜索（沿用旧平台）",
+      "options": ["网格搜索（沿用旧平台）", "手动参数（快速运行）"],
+      "group": "模型参数"
+    },
+    {
+      "name": "n_estimators",
+      "label": "树数量（手动模式）",
+      "type": "integer",
+      "default": 400,
+      "min": 10,
+      "max": 2000,
+      "group": "模型参数"
+    },
+    {
+      "name": "learning_rate",
+      "label": "学习率（手动模式）",
+      "type": "number",
+      "default": 0.03,
+      "min": 0.001,
+      "max": 0.5,
+      "step": 0.001,
+      "group": "模型参数"
+    },
+    {
+      "name": "max_depth",
+      "label": "最大深度（手动模式）",
+      "type": "integer",
+      "default": 3,
+      "min": 1,
+      "max": 10,
+      "group": "模型参数"
+    },
+    {
+      "name": "subsample",
+      "label": "子采样比例（手动模式）",
+      "type": "number",
+      "default": 0.8,
+      "min": 0.1,
+      "max": 1.0,
+      "step": 0.05,
+      "group": "模型参数"
+    },
+    {
+      "name": "min_samples_leaf",
+      "label": "叶节点最小样本数（手动模式）",
+      "type": "integer",
+      "default": 5,
+      "min": 1,
+      "max": 100,
+      "group": "模型参数"
+    },
+    {
+      "name": "missing_value_handling",
+      "label": "缺失值处理",
+      "type": "enum",
+      "default": "删除缺失行",
+      "options": ["删除缺失行", "均值填充", "中位数填充"],
+      "group": "数据预处理"
+    }
+  ],
+  "optimization": {
+    "enabled": true,
+    "methods": ["random"],
+    "defaultTrials": 20,
+    "supportedMetrics": ["rmse", "r2", "mae"],
+    "defaultMetric": "rmse",
+    "supportedValidation": ["holdout"],
+    "defaultValidation": "holdout",
+    "parameters": [
+      { "name": "n_estimators", "min": 200, "max": 1200, "step": 50 },
+      { "name": "learning_rate", "min": 0.01, "max": 0.2, "step": 0.01 },
+      { "name": "max_depth", "min": 2, "max": 8, "step": 1 },
+      { "name": "subsample", "min": 0.6, "max": 1.0, "step": 0.05 },
+      { "name": "min_samples_leaf", "min": 1, "max": 30, "step": 1 }
+    ]
+  }
+}

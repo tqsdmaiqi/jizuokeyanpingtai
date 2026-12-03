@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 2,
+  "id": "curve_reconstruction",
+  "algorithmId": "curve_reconstruction_lstm_xgb",
+  "name": "曲线重构（LSTM / XGBoost）",
+  "method": "滑动窗口 + 多输出回归（LSTM 或 XGBRegressor）",
+  "category": "回归",
+  "capabilities": ["welllog.curve_reconstruction"],
+  "description": "用已知测井曲线按深度顺序重构目标曲线，可选 LSTM 或 XGBoost。",
+  "version": "1.0.0",
+  "author": "本地迁移",
+  "entryPoint": "algorithm.py:run",
+  "runtime": {
+    "environmentId": "scientific-base"
+  },
+  "preprocessing": {
+    "needsTarget": true,
+    "needsFeatures": true,
+    "targetKind": "numeric",
+    "missingPolicy": "drop",
+    "numericOnly": true
+  },
+  "ui": {
+    "hint": "输入表需按深度顺序排好序。",
+    "resultHint": "prediction.csv 第 1 列为深度，其后为实测与预测曲线。"
+  },
+  "inputs": [
+    {
+      "name": "data",
+      "label": "输入数据表",
+      "type": "table",
+      "template": "builtin.tabular",
+      "required": true,
+      "description": "CSV 或 Excel 表格，首列建议为深度。",
+      "formats": [".csv", ".xlsx", ".xls"]
+    }
+  ],
+  "parameters": [
+    {
+      "name": "model_type",
+      "label": "模型类型",
+      "type": "enum",
+      "default": "XGBoost（推荐）",
+      "options": ["XGBoost（推荐）", "LSTM（PyTorch）"],
+      "group": "模型参数"
+    },
+    {
+      "name": "search_mode",
+      "label": "参数寻优",
+      "type": "enum",
+      "default": "手动参数（快速运行）",
+      "options": ["手动参数（快速运行）", "随机搜索（沿用旧平台）"],
+      "group": "参数寻优"
+    },
+    {
+      "name": "random_search_iter",
+      "label": "随机搜索轮数",
+      "type": "integer",
+      "default": 20,
+      "min": 5,
+      "max": 100,
+      "step": 5,
+      "group": "参数寻优"
+    },
+    {
+      "name": "train_ratio",
+      "label": "训练集比例",
+      "type": "number",
+      "default": 0.75,
+      "min": 0.5,
+      "max": 0.95,
+      "step": 0.05,
+      "group": "数据切分"
+    },
+    {
+      "name": "look_back",
+      "label": "回看层数",
+      "type": "integer",
+      "default": 5,
+      "min": 1,
+      "max": 50,
+      "step": 1,
+      "group": "数据切分"
+    },
+    {
+      "name": "missing_value_handling",
+      "label": "缺失值处理",
+      "type": "enum",
+      "default": "删除缺失行",
+      "options": ["删除缺失行", "均值填充", "中位数填充"],
+      "group": "数据预处理"
+    },
+    {
+      "name": "xgb_n_estimators",
+      "label": "XGBoost 树数量",
+      "type": "integer",
+      "default": 200,
+      "min": 10,
+      "max": 2000,
+      "step": 10,
+      "group": "XGBoost 参数"
+    },
+    {
+      "name": "xgb_max_depth",
+      "label": "XGBoost 最大深度",
+      "type": "integer",
+      "default": 4,
+      "min": 1,
+      "max": 20,
+      "step": 1,
+      "group": "XGBoost 参数"
+    },
+    {
+      "name": "xgb_learning_rate",
+      "label": "XGBoost 学习率",
+      "type": "number",
+      "default": 0.05,
+      "min": 0.001,
+      "max": 0.5,
+      "step": 0.005,
+      "group": "XGBoost 参数"
+    },
+    {
+      "name": "lstm_hidden_sizes",
+      "label": "LSTM 各层神经元数",
+      "type": "string",
+      "default": "64,32",
+      "group": "LSTM 参数"
+    },
+    {
+      "name": "lstm_epochs",
+      "label": "LSTM 训练轮数",
+      "type": "integer",
+      "default": 60,
+      "min": 1,
+      "max": 500,
+      "step": 10,
+      "group": "LSTM 参数"
+    },
+    {
+      "name": "lstm_batch_size",
+      "label": "LSTM 批大小",
+      "type": "integer",
+      "default": 32,
+      "min": 1,
+      "max": 512,
+      "step": 1,
+      "group": "LSTM 参数"
+    },
+    {
+      "name": "lstm_learning_rate",
+      "label": "LSTM 学习率",
+      "type": "number",
+      "default": 0.001,
+      "min": 0.00001,
+      "max": 0.1,
+      "step": 0.0005,
+      "group": "LSTM 参数"
+    }
+  ],
+  "optimization": {
+    "enabled": true,
+    "methods": ["random"],
+    "defaultTrials": 20,
+    "supportedMetrics": ["rmse", "r2", "mae"],
+    "defaultMetric": "rmse",
+    "supportedValidation": ["holdout"],
+    "defaultValidation": "holdout",
+    "parameters": [
+      { "name": "search_mode", "values": ["手动参数（快速运行）"] },
+      { "name": "xgb_n_estimators", "min": 100, "max": 800, "step": 50 },
+      { "name": "xgb_max_depth", "min": 3, "max": 10, "step": 1 },
+      { "name": "xgb_learning_rate", "min": 0.01, "max": 0.3, "step": 0.01 },
+      { "name": "look_back", "min": 3, "max": 20, "step": 1 }
+    ]
+  }
+}

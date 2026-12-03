@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 2,
+  "id": "curve_reconstruction_transformer",
+  "algorithmId": "curve_reconstruction_transformer",
+  "name": "曲线重构（Transformer）",
+  "method": "滑动窗口 + Transformer Encoder 回归",
+  "category": "回归",
+  "capabilities": ["welllog.curve_reconstruction"],
+  "description": "用 Transformer Encoder 按深度顺序重构目标曲线。",
+  "version": "1.0.0",
+  "author": "本地迁移",
+  "entryPoint": "algorithm.py:run",
+  "runtime": {
+    "environmentId": "scientific-base"
+  },
+  "preprocessing": {
+    "needsTarget": true,
+    "needsFeatures": true,
+    "targetKind": "numeric",
+    "missingPolicy": "drop",
+    "numericOnly": true
+  },
+  "ui": {
+    "hint": "输入表需按深度顺序排好序。",
+    "resultHint": "prediction.csv 第 1 列为深度，其后为实测与预测曲线。"
+  },
+  "inputs": [
+    {
+      "name": "data",
+      "label": "输入数据表",
+      "type": "table",
+      "required": true,
+      "description": "CSV 或 Excel 表格，首列建议为深度。",
+      "formats": [".csv", ".xlsx", ".xls"]
+    }
+  ],
+  "parameters": [
+    {
+      "name": "train_ratio",
+      "label": "训练集比例",
+      "type": "number",
+      "default": 0.75,
+      "min": 0.5,
+      "max": 0.95,
+      "step": 0.05,
+      "group": "数据切分"
+    },
+    {
+      "name": "look_back",
+      "label": "回看层数",
+      "type": "integer",
+      "default": 10,
+      "min": 2,
+      "max": 80,
+      "step": 1,
+      "group": "数据切分"
+    },
+    {
+      "name": "transformer_hidden_space",
+      "label": "隐藏维度",
+      "type": "integer",
+      "default": 64,
+      "min": 8,
+      "max": 512,
+      "step": 8,
+      "group": "Transformer 参数"
+    },
+    {
+      "name": "transformer_num_heads",
+      "label": "注意力头数",
+      "type": "integer",
+      "default": 4,
+      "min": 1,
+      "max": 16,
+      "step": 1,
+      "group": "Transformer 参数"
+    },
+    {
+      "name": "transformer_num_layers",
+      "label": "编码器层数",
+      "type": "integer",
+      "default": 2,
+      "min": 1,
+      "max": 8,
+      "step": 1,
+      "group": "Transformer 参数"
+    },
+    {
+      "name": "transformer_dropout",
+      "label": "Dropout 比例",
+      "type": "number",
+      "default": 0.1,
+      "min": 0.0,
+      "max": 0.8,
+      "step": 0.05,
+      "group": "Transformer 参数"
+    },
+    {
+      "name": "transformer_epochs",
+      "label": "训练轮数",
+      "type": "integer",
+      "default": 60,
+      "min": 1,
+      "max": 500,
+      "step": 10,
+      "group": "Transformer 参数"
+    },
+    {
+      "name": "transformer_batch_size",
+      "label": "批大小",
+      "type": "integer",
+      "default": 32,
+      "min": 1,
+      "max": 512,
+      "step": 8,
+      "group": "Transformer 参数"
+    },
+    {
+      "name": "transformer_learning_rate",
+      "label": "学习率",
+      "type": "number",
+      "default": 0.001,
+      "min": 0.00001,
+      "max": 0.05,
+      "step": 0.0005,
+      "group": "Transformer 参数"
+    },
+    {
+      "name": "missing_value_handling",
+      "label": "缺失值处理",
+      "type": "enum",
+      "default": "删除缺失行",
+      "options": ["删除缺失行", "均值填充", "中位数填充"],
+      "group": "数据预处理"
+    }
+  ],
+  "optimization": {
+    "enabled": true,
+    "methods": ["random"],
+    "defaultTrials": 20,
+    "supportedMetrics": ["rmse", "r2", "mae"],
+    "defaultMetric": "rmse",
+    "supportedValidation": ["holdout"],
+    "defaultValidation": "holdout",
+    "parameters": [
+      { "name": "transformer_hidden_space", "values": [32, 64, 96, 128] },
+      { "name": "transformer_num_heads", "values": [2, 4, 8] },
+      { "name": "transformer_num_layers", "min": 1, "max": 4, "step": 1 },
+      { "name": "transformer_dropout", "min": 0.0, "max": 0.3, "step": 0.05 },
+      {
+        "name": "transformer_learning_rate",
+        "min": 0.0002,
+        "max": 0.004,
+        "step": 0.0002
+      },
+      { "name": "look_back", "min": 4, "max": 30, "step": 2 }
+    ]
+  }
+}

@@ -28,27 +28,39 @@ C# 只读取 `plugin.json` 和入口函数，不读取/执行插件的其他逻�
 
 平台把“用户想做的事”拆成三层，新增算法**不需要改 C# 源码**：
 
-| 层级         | 实体                          | 存在位置                                   | 含义                                                   |
-| ------------ | ----------------------------- | ------------------------------------------ | ------------------------------------------------------ |
-| 功能（能力） | `CapabilityDefinition`        | `Config/capabilities.json`                 | 用户视角的任务类型，例如「回归预测」「分类识别」       |
-| 算法         | 共享同一 `algorithmId` 的插件 | 各插件 `plugin.json` 的 `algorithmId` 字段 | 同一功能下的不同数学方法，例如随机森林 / XGBoost / SVR |
-| 插件         | `Plugins/<目录>`              | 磁盘目录                                   | 算法的可执行实现，一个目录一份实现                     |
+| 层级         | 实体                          | 存在位置                                     | 含义                                                   |
+| ------------ | ----------------------------- | -------------------------------------------- | ------------------------------------------------------ |
+| 分组         | `CapabilityGroup`             | `Config/capabilities.json` 的 `groups`       | 用户视角的科研方向，例如「测井曲线」「储层表征」       |
+| 任务（能力） | `CapabilityDefinition`        | `Config/capabilities.json` 的 `capabilities` | 该方向下的具体任务，例如「砂体厚度预测」「岩相识别」   |
+| 算法         | 共享同一 `algorithmId` 的插件 | 各插件 `plugin.json` 的 `algorithmId` 字段   | 同一任务下的不同数学方法，例如随机森林 / XGBoost / SVR |
+| 插件         | `Plugins/<目录>`              | 磁盘目录                                     | 算法的可执行实现，一个目录一份实现                     |
 
-界面左侧导航按「功能名（算法数量）」分组；同一个功能下的多个算法以算法列表展示，
-在功能内切换算法时，数据集与特征保留、参数按 `algorithmId` 独立记忆、日志与结果清空。
+界面左侧导航是两级结构：**分组（`groups`）→ 任务（`capabilities`）→ 算法列表**。
+同一个任务下的多个算法以算法列表展示，在任务内切换算法时，数据集与特征保留、
+参数按 `algorithmId` 独立记忆、日志与结果清空。
 
-已注册的功能 ID（`Config/capabilities.json`）：
+已注册的分组与任务（`Config/capabilities.json`）：
 
-- `tabular.regression` 回归预测（表格）
-- `tabular.classification` 分类识别（表格）
-- `tabular.clustering` 聚类分析（表格）
-- `raster.segmentation` 遥感语义分割
-- `raster.detection` 目标检测
-- `spatial.interpolation` 空间插值
-- `geoscience.modeling` 地学建模
+| 分组 ID                      | 分组名       | 任务 ID                        | 任务名         |
+| ---------------------------- | ------------ | ------------------------------ | -------------- |
+| `welllog`                    | 测井曲线     | `welllog.curve_reconstruction` | 曲线重构       |
+| `reservoir-characterization` | 储层表征     | `reservoir.lithofacies`        | 岩相识别       |
+| `reservoir-characterization` | 储层表征     | `reservoir.diagenetic_facies`  | 成岩相识别     |
+| `reservoir-characterization` | 储层表征     | `reservoir.classification`     | 储层分类       |
+| `reservoir-property`         | 储层参数预测 | `reservoir.sand_thickness`     | 砂体厚度预测   |
+| `reservoir-property`         | 储层参数预测 | `reservoir.properties`         | 储层物性预测   |
+| `general-modeling`           | 通用建模     | `general.regression`           | 通用回归       |
+| `demo`                       | 示例与模板   | `demo.custom_ui`               | 自定义界面示例 |
+| `raster`                     | 遥感影像分析 | `raster.segmentation`          | 遥感语义分割   |
+| `raster`                     | 遥感影像分析 | `raster.detection`             | 目标检测       |
+| `spatial`                    | 空间分析     | `spatial.interpolation`        | 空间插值       |
+| `geoscience`                 | 地学建模     | `geoscience.modeling`          | 地学建模       |
+
+分组只是导航容器：**分组下没有任何插件时，左侧 chip 会自动置灰不可点**，避免点出空列表。
+新增方向时先在 `groups` 里登记分组，再把任务挂到该分组。
 
 `capabilities` 中写未注册的 ID 不会导致插件丢失：插件照常加载，左侧导航归入「待映射功能」分组，
-并在插件卡片上以黄字列出未知 ID。功能 ID 写错时请先改 `capabilities.json`，不要删插件。
+并在插件卡片上以黄字列出未知 ID。任务 ID 写错时请先改 `capabilities.json`，不要删插件。
 
 ## 2. plugin.json
 
@@ -64,7 +76,7 @@ C# 只读取 `plugin.json` 和入口函数，不读取/执行插件的其他逻�
   "name": "XGBoost 回归",
   "method": "XGBoost",
   "category": "回归",
-  "capabilities": ["tabular.regression"],
+  "capabilities": ["general.regression"],
   "description": "用属性预测连续型目标值，采用 XGBoost 梯度提升树。",
   "version": "1.0.0",
   "author": "科研小宝藏",
@@ -126,7 +138,9 @@ C# 只读取 `plugin.json` 和入口函数，不读取/执行插件的其他逻�
   - `targetKind`：`numeric` / `categorical` / `none` / `any`（默认 `numeric`）；为 `numeric` 时目标列必须能转成数值
   - `missingPolicy`：`drop` / `fill` / `keep`（默认 `drop`），仅用于界面提示，实际策略以参数 `missing_value_handling` 为准
   - `numericOnly`：是否要求目标列与特征列全为数值（默认 `true`）
-- `ui.hint` / `ui.resultHint`：配置区与结果区的中文提示，可为空
+- `ui.hint` / `ui.resultHint`：保留字段，但基座已不再展示（界面只显示标签与一行短说明）。可以留空
+- `description`：**必填且非空**，会显示在「算法简介与输入输出」折叠面板里；请写一句短说明
+- `parameters[].description` / `inputs[].description`：不再作为悬停提示展示，可省略
 - `runtime.environmentId`：必须存在于 `Config\python-environments.json`
 - `inputs[].type`：`table` 或 `file`
 - `parameters[].type`：`integer` / `number` / `boolean` / `string` / `enum` / `file` / `directory` / `column` / `multicolumn`
@@ -141,6 +155,42 @@ C# 只读取 `plugin.json` 和入口函数，不读取/执行插件的其他逻�
 
 参数默认值会与 `Config\parameter-state.json` 中的用户上次输入按 `algorithmId` 合并；用户修改后自动保存。
 切换算法时只应用该算法自己的参数组，不会把上一个算法的参数带过来。
+
+### 参数优化声明（`optimization`）
+
+插件声明了 `optimization` 才会出现「参数优化」入口（自动界面在「5 执行与结果」区，
+自定义界面由插件页面自己决定放在哪）。搜索空间只在 `plugin.json` 里定义一次，
+基座负责采样，Python Runner 负责逐次执行试验。
+
+```json
+"optimization": {
+  "enabled": true,
+  "methods": ["random"],
+  "defaultTrials": 12,
+  "supportedMetrics": ["r2", "rmse", "mae"],
+  "defaultMetric": "r2",
+  "supportedValidation": ["holdout"],
+  "defaultValidation": "holdout",
+  "parameters": [
+    { "name": "hidden_dim", "values": [8, 16, 32] },
+    { "name": "dropout", "values": [0.2, 0.35, 0.5] }
+  ]
+}
+```
+
+- `parameters[].name` 必须出现在顶层 `parameters` 里，否则被列入「已跳过」
+- 取值域两种写法：`values`（离散候选，优先）或 `min`/`max`/`step`
+  （缺省时回落到该参数自身的 `min`/`max`/`step`；`enum`/`boolean` 回落 `options`）
+- 指标 id 限 `r2`/`rmse`/`mae`/`accuracy`/`macro_f1`/`weighted_f1`；插件返回的
+  metrics 键名可以是 `DF_IA_R2` 这类带前缀的形式，Runner 会按后缀匹配
+- 试验执行协议：基座把 `runMode = "optimization"` 和 `optimization.trials` 写进
+  `request.json`，Runner 对每次试验把该试验参数合并到 `parameters` 上再调用 `run()`，
+  产物落在 `trials/trial_NNN/`，最后把最优一次复制到 `best_trial/`，
+  并写 `optimization_history.csv` / `optimization.json`，结果回传在 `result.json` 的 `optimization` 字段
+- **算法侧必须真正让这些参数生效**：如果参数只是读进 `parameters` 而没有写进配置，
+  所有试验结果会完全一样。以 `SandThicknessEnsemble` 为例，`algorithm.py` 的
+  `_apply_model_params()` 每次试验都先回到 `config.MODEL_PARAMS` 的初始快照
+  再覆盖，避免上一次试验的取值污染下一次
 
 ## 3. algorithm.py 契约
 
@@ -351,7 +401,7 @@ results = [
 - 依赖版本下限写在 requirements；不要写死绝对路径
 - 大数据/模型权重不要放进 `Plugins`（复制迁移时会跳过 `bin/obj/.vs/.git/__pycache__`，但不会跳过权重）
 - 当前基础环境 `scientific-base` 已具备 pandas / numpy / scikit-learn / xgboost / joblib / openpyxl / scipy / torch / optuna
-- **`.xls` 暂不支持**：环境内未安装 `xlrd`，请另存为 `.xlsx` 或 `.csv`
+- **`.xls` 需要 `xlrd`**：环境内未安装时，`read_table()` 会直接抛出「请另存为 .xlsx 或 .csv」的提示，而不是 pandas 的原始 ImportError
 
 ## 6. 本地调试
 
@@ -370,7 +420,7 @@ results = [
 {
   "protocolVersion": "2.0",
   "runId": "run_test",
-  "capabilityId": "tabular.regression",
+  "capabilityId": "general.regression",
   "algorithmId": "xgboost_regressor",
   "pluginId": "xgboost_regression",
   "pluginName": "XGBoost 回归",
@@ -420,11 +470,26 @@ results = [
 平台把「与算法数学无关的公共动作」全部下沉到 `Python/common/`，
 插件只声明自己的估计器与口径。**新增同类算法时优先复用，不要复制粘贴**。
 
-| 模块                             | 提供                                                                                | 谁在用                                 |
-| -------------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------- |
-| `common/preprocessing.py`        | `fit_transform()`、`resolve_strategy()`、`PreprocessingError`、`PreprocessingModel` | 所有插件的 `run_regression()`          |
-| `common/regression.py`           | `run_regression()` 完整回归骨架                                                     | 4 个回归插件                           |
-| `common/correlation_analysis.py` | 由 `context.correlation()` 间接调用                                                 | 插件与 `Python/analyze_correlation.py` |
+| 模块                             | 提供                                                                                | 谁在用                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `common/preprocessing.py`        | `fit_transform()`、`resolve_strategy()`、`PreprocessingError`、`PreprocessingModel` | 所有插件骨架                                            |
+| `common/regression.py`           | `run_regression()` 完整回归骨架                                                     | 逐行回归插件                                            |
+| `common/classification.py`       | `run_classification()` 分类骨架（含混淆矩阵、逐类别指标、可选重采样）               | `ReservoirClassification`、`DiageneticFacies` 等        |
+| `common/resampling.py`           | 类别不平衡处理：RWDLS 过采样、SMOTE                                                 | `DiageneticFacies`、`Lithofacies`                       |
+| `common/sequence.py`             | `run_sequence_regression()` 滑窗序列回归骨架（按行序切分，不打乱）                  | `CurveReconstruction`、`CurveReconstructionTransformer` |
+| `common/torch_cnn.py`            | `TorchCNNClassifier` 一维 CNN 分类器                                                | `Lithofacies`                                           |
+| `common/torch_lstm.py`           | `TorchLSTMRegressor` 多层 LSTM 回归器                                               | `CurveReconstruction`（LSTM 分支）                      |
+| `common/torch_transformer.py`    | `TorchTransformerRegressor` Transformer Encoder 回归器                              | `CurveReconstructionTransformer`                        |
+| `common/correlation_analysis.py` | 由 `context.correlation()` 间接调用                                                 | 插件与 `Python/analyze_correlation.py`                  |
+
+> **PyTorch 包装类必须放在 `common/`，不要写进插件目录。**
+> `Python/runner.py` 用 `importlib` 把插件模块注册成 `plugin_<目录>_<文件>` 这种动态名，
+> `joblib` 的 pickle 会记下该模块名，脱离 runner 的独立解释器无法再导入它，
+> `model.joblib` 就成了废文件。放在 `common/` 下才有 `common.torch_lstm.TorchLSTMRegressor`
+> 这类稳定导入路径，模型产物才能在平台之外重载。
+> 同理，`context` 本身不可 pickle，需要日志/取消能力时按
+> `log=context.log, check_cancelled=context.check_cancelled` 注入构造函数，
+> 并在 `__getstate__` 里剔除。
 
 `common/regression.py` 的 `run_regression` 已统一完成：读表 → 字段校验 → 预处理 →
 相关性分析 → 训练/验证切分 → 只在训练集 fit 的 `MinMaxScaler` → 训练 → 验证指标
@@ -465,6 +530,7 @@ def run(context, inputs, parameters):
 - [ ] `plugin.json` 字段完整、`id` 与 `algorithmId` 唯一且合法、`runtime.environmentId` 存在
 - [ ] `capabilities` 用的是 `Config/capabilities.json` 里已注册的功能 ID
 - [ ] `preprocessing` 按算法实际要求填写（是否需要目标列/特征列、是否只允许数值）
+- [ ] 声明了 `optimization` 的插件确认算法侧真的使用了这些参数（否则每次试验结果会一模一样）
 - [ ] `algorithm.py` 有 `run(context, inputs, parameters)`
 - [ ] 表格输入使用 `inputs.<name>.fields.target/features`
 - [ ] 回归类算法复用 `common/regression.py` 的 `run_regression()`，不复制骨架

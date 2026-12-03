@@ -44,6 +44,54 @@ public sealed class PluginInvocation
 
     /// <summary>参数取值，直接进 request.json 的 parameters。</summary>
     public JsonObject Parameters { get; } = new();
+
+    /// <summary>
+    /// 运行类型：normal（常规运行）或 optimization（参数优化）。
+    /// 只有 optimization 才会读取下面的 <see cref="Optimization"/> 请求。
+    /// </summary>
+    public string RunMode { get; set; } = RunContext.ModeNormal;
+
+    /// <summary>
+    /// 参数优化请求（试验清单由基座按 plugin.json 的 optimization 声明生成）。
+    /// 为 null 时一律按常规运行处理，基座不会往 request.json 里写 optimization 段。
+    /// </summary>
+    public JsonObject? Optimization { get; set; }
+}
+
+/// <summary>
+/// 插件参数优化能力的描述。基座按 plugin.json 的 optimization 声明算出来，
+/// 供插件界面渲染下拉框、试验次数默认值与搜索范围说明。
+/// </summary>
+public sealed class PluginOptimizationInfo
+{
+    /// <summary>是否声明了可用的优化能力（没有声明或搜索空间为空时为 false）。</summary>
+    public bool Enabled { get; init; }
+    /// <summary>可选搜索方法，例如 random。</summary>
+    public IReadOnlyList<string> Methods { get; init; } = System.Array.Empty<string>();
+    /// <summary>可选优化指标，例如 r2 / rmse / mae。</summary>
+    public IReadOnlyList<string> Metrics { get; init; } = System.Array.Empty<string>();
+    /// <summary>可选验证方式，例如 holdout。</summary>
+    public IReadOnlyList<string> Validations { get; init; } = System.Array.Empty<string>();
+    public string DefaultMethod { get; init; } = "random";
+    public string DefaultMetric { get; init; } = "rmse";
+    public string DefaultValidation { get; init; } = "holdout";
+    /// <summary>默认试验次数。</summary>
+    public int DefaultTrials { get; init; } = 20;
+    /// <summary>搜索范围说明：搜哪些参数、取值范围、哪些参数被跳过。</summary>
+    public string Scope { get; init; } = "";
+}
+
+/// <summary>
+/// 一次参数优化请求的构建结果。失败时 <see cref="Request"/> 为 null、<see cref="Error"/> 给出原因。
+/// </summary>
+public sealed class PluginOptimizationPlan
+{
+    public JsonObject? Request { get; init; }
+    /// <summary>搜索范围说明，可直接显示在界面上。</summary>
+    public string Scope { get; init; } = "";
+    public string? Error { get; init; }
+
+    public bool IsValid => Request is not null && string.IsNullOrWhiteSpace(Error);
 }
 
 /// <summary>一次运行的结果摘要，交给插件界面自行展示。</summary>
@@ -101,6 +149,19 @@ public interface IPluginContext
 
     /// <summary>弹出目录选择框；取消返回 null。</summary>
     string? PickFolder(string title);
+
+    /// <summary>
+    /// 参数优化能力描述（来自 plugin.json 的 optimization 声明）。
+    /// 插件没有声明时 Enabled=false，界面据此隐藏优化入口。
+    /// </summary>
+    PluginOptimizationInfo Optimization { get; }
+
+    /// <summary>
+    /// 按指定方法/指标/验证方式/试验次数/种子生成一次优化请求（含试验清单）。
+    /// 搜索空间由基座按 plugin.json 与参数声明统一推导，插件界面不需要自己算。
+    /// </summary>
+    PluginOptimizationPlan BuildOptimizationPlan(
+        string method, string metric, string validation, int trialCount, int seed);
 
     /// <summary>经基座统一运行服务执行插件，不会新建 Python 进程池。</summary>
     Task<PluginRunOutcome> RunAsync(PluginInvocation invocation, CancellationToken cancellationToken = default);

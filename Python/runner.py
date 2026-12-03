@@ -8,11 +8,16 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import importlib.util
 import json
+import math
 import os
+import random
+import shutil
 import sys
 import threading
+import time
 import traceback
 from pathlib import Path
 
@@ -200,6 +205,375 @@ class PluginContext:
         return report
 
 
+# ---- 参数优化（runMode = optimization） ---------------------------------
+#
+# 约定：基座负责生成搜索方案（每次试验的具体取值），runner 只负责在**同一个进程**
+# 里顺序执行这些试验，不额外启动子进程。这样既复用插件的 run() 实现，
+# 也能让取消命令、日志、进度走同一条 JSONL 通道。
+# 每次试验写入独立的 trials/trial_NNN 目录，避免互相覆盖产物。
+
+# 指标字典说明：
+#   regression 家族的 common/regression.py 输出 "R²"/"RMSE"/"MAE"；
+#   classification 家族的 common/classification.py 输出 "准确率"/"宏平均F1"/"加权F1"；
+#   砂厚集成插件按层位输出带前缀的 "DF_IA_R2" 这类键。
+# 因此这里既登记全部指标键，也登记别名，取值时先精确匹配、再退化为后缀匹配，
+# 保证同一套基座优化入口能覆盖回归、分类与自定义算法三类插件。
+_OPTIMIZATION_METRIC_KEYS = {
+    "r2": "R²",
+    "rmse": "RMSE",
+    "mae": "MAE",
+    "accuracy": "准确率",
+    "macro_f1": "宏平均F1",
+    "weighted_f1": "加权F1",
+}
+_OPTIMIZATION_METRIC_LABELS = {
+    "r2": "R²",
+    "rmse": "RMSE",
+    "mae": "MAE",
+    "accuracy": "准确率",
+    "macro_f1": "宏平均F1",
+    "weighted_f1": "加权F1",
+}
+_OPTIMIZATION_GOALS = {
+    "r2": "maximize",
+    "rmse": "minimize",
+    "mae": "minimize",
+    "accuracy": "maximize",
+    "macro_f1": "maximize",
+    "weighted_f1": "maximize",
+}
+# 每个指标的候选键（含英文写法与无上标写法），用于宽松匹配。
+_OPTIMIZATION_METRIC_ALIASES = {
+    "r2": ("R²", "R2"),
+    "rmse": ("RMSE",),
+    "mae": ("MAE",),
+    "accuracy": ("准确率", "Accuracy"),
+    "macro_f1": ("宏平均F1", "MacroF1", "Macro F1"),
+    "weighted_f1": ("加权F1", "WeightedF1", "Weighted F1"),
+}
+
+
+def _normalize_metric_key(text) -> str:
+    """把指标键归一化：上标 ² 还原成 2，去掉空白并统一小写。"""
+    return str(text).replace("²", "2").replace(" ", "").replace("_", "").lower()
+
+
+def _optimization_find_metric(metrics: dict, metric_id: str):
+    """在插件指标里定位目标指标对应的原始值，找不到时返回 None。"""
+    aliases = _OPTIMIZATION_METRIC_ALIASES.get(metric_id) or ()
+    if not aliases or not isinstance(metrics, dict):
+        return None
+    targets = {_normalize_metric_key(item) for item in aliases}
+    # 第一轮：精确匹配（最常见，回归/分类插件都走这里）。
+    for key, raw in metrics.items():
+        if _normalize_metric_key(key) in targets:
+            return raw
+    # 第二轮：后缀匹配，兼容 "DF_IA_R2" 这类带数据集/层位前缀的键。
+    for key, raw in metrics.items():
+        normalized = _normalize_metric_key(key)
+        for target in targets:
+            if normalized.endswith(target) and len(normalized) > len(target):
+                return raw
+    return None
+
+
+def _optimization_metric_value(metrics: dict, metric_id: str):
+    """从插件返回的指标里取优化目标值，取不到或非有限数时返回 None。"""
+    if metric_id not in _OPTIMIZATION_METRIC_KEYS:
+        return None
+    raw = _optimization_find_metric(metrics, metric_id)
+    if raw is None:
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(value):
+        return None
+    return value
+
+
+def _run_optimization(context, request: dict, function, output_dir: Path) -> dict:
+    """顺序执行基座下发的试验清单，返回可直接写入 result.json 的载荷。"""
+    spec = request.get("optimization") or {}
+    trials = list(spec.get("trials") or [])
+    if not trials:
+        raise ValueError("优化请求缺少 trials 试验清单")
+
+    metric_id = str(spec.get("metric") or "rmse").strip().lower()
+    if metric_id not in _OPTIMIZATION_METRIC_KEYS:
+        raise ValueError(f"不支持的优化指标：{metric_id}")
+    goal = str(
+        spec.get("goal") or _OPTIMIZATION_GOALS.get(metric_id, "minimize")
+    ).lower()
+
+    base_parameters = dict(request.get("parameters") or {})
+    inputs = request.get("inputs") or {}
+    total = len(trials)
+    trials_root = output_dir / "trials"
+    trials_root.mkdir(parents=True, exist_ok=True)
+
+    history: list[dict] = []
+    best: dict | None = None
+    started_at = time.time()
+
+    for position, trial in enumerate(trials):
+        context.check_cancelled()
+        index = int(trial.get("index") or (position + 1))
+        values = dict(trial.get("parameters") or {})
+        parameters = dict(base_parameters)
+        parameters.update(values)
+
+        trial_dir = trials_root / f"trial_{index:03d}"
+        trial_dir.mkdir(parents=True, exist_ok=True)
+        trial_context = PluginContext(context.run_id, trial_dir)
+
+        _emit(
+            {
+                "type": "trial_started",
+                "index": index,
+                "total": total,
+                "parameters": values,
+            }
+        )
+        context.report_progress(
+            position / total * 100.0, f"参数优化：第 {index}/{total} 次试验"
+        )
+
+        trial_started_at = time.time()
+        entry: dict = {"index": index, "parameters": values, "status": "success"}
+        try:
+            result = function(trial_context, inputs, parameters)
+            if not isinstance(result, dict):
+                raise TypeError("插件 run() 必须返回 dict")
+            metrics = dict(trial_context._extra_metrics)
+            plugin_metrics = result.get("metrics") or {}
+            if not isinstance(plugin_metrics, dict):
+                raise TypeError("插件 metrics 必须是 dict")
+            metrics.update(plugin_metrics)
+            entry["metrics"] = metrics
+            entry["summary"] = str(result.get("summary", ""))
+            entry["raw_artifacts"] = list(result.get("artifacts") or []) + list(
+                trial_context._extra_artifacts
+            )
+            entry["raw_results"] = list(result.get("results") or []) + list(
+                trial_context._extra_results
+            )
+            entry["visualizations"] = list(result.get("visualizations") or [])
+            entry["preprocessing"] = result.get("preprocessing") or {}
+            entry["correlation"] = trial_context._extra_correlation
+        except Cancelled:
+            raise
+        except Exception as exc:
+            # 单次试验失败不应终止整个搜索，记录后继续下一次。
+            traceback.print_exc()
+            entry["status"] = "error"
+            entry["error"] = f"{type(exc).__name__}: {exc}"
+            context.log(f"第 {index} 次试验失败：{entry['error']}")
+
+        entry["value"] = _optimization_metric_value(
+            entry.get("metrics") or {}, metric_id
+        )
+        entry["duration_ms"] = int((time.time() - trial_started_at) * 1000)
+        history.append(entry)
+
+        _emit(
+            {
+                "type": "trial_completed",
+                "index": index,
+                "total": total,
+                "status": entry["status"],
+                "metric": metric_id,
+                "value": entry["value"],
+                "parameters": values,
+                "durationMs": entry["duration_ms"],
+                "error": entry.get("error"),
+            }
+        )
+
+        if entry["status"] == "success" and entry["value"] is not None:
+            better = best is None
+            if not better:
+                better = (
+                    entry["value"] > best["value"]
+                    if goal == "maximize"
+                    else entry["value"] < best["value"]
+                )
+            if better:
+                best = entry
+                _emit(
+                    {
+                        "type": "best_updated",
+                        "index": index,
+                        "total": total,
+                        "metric": metric_id,
+                        "value": entry["value"],
+                        "parameters": values,
+                    }
+                )
+                context.log(
+                    f"当前最优：第 {index} 次试验 "
+                    f"{_OPTIMIZATION_METRIC_LABELS[metric_id]}={entry['value']:.4f}"
+                )
+
+    if best is None:
+        raise RuntimeError(
+            f"全部 {total} 次试验都没有得到可用的 {_OPTIMIZATION_METRIC_LABELS[metric_id]} 指标"
+        )
+
+    metric_label = _OPTIMIZATION_METRIC_LABELS[metric_id]
+    parameter_names: list[str] = []
+    for item in trials:
+        for name in item.get("parameters") or {}:
+            if name not in parameter_names:
+                parameter_names.append(name)
+
+    # 搜索记录同时落盘（csv + json），与 C# 侧保存的优化记录互为备份。
+    history_columns = ["试验", "状态"] + parameter_names + [metric_label, "耗时(ms)"]
+    history_rows = []
+    for entry in history:
+        history_rows.append(
+            [entry["index"], entry["status"]]
+            + [entry["parameters"].get(name, "") for name in parameter_names]
+            + [
+                "NA" if entry["value"] is None else round(entry["value"], 6),
+                entry["duration_ms"],
+            ]
+        )
+    try:
+        with (output_dir / "optimization_history.csv").open(
+            "w", newline="", encoding="utf-8-sig"
+        ) as handle:
+            writer = csv.writer(handle)
+            writer.writerow(history_columns)
+            writer.writerows(history_rows)
+    except OSError as exc:
+        context.log(f"搜索记录写入失败：{exc}")
+
+    optimization_block = {
+        "method": str(spec.get("method") or "random"),
+        "metric": metric_id,
+        "metricLabel": metric_label,
+        "goal": goal,
+        "validation": str(spec.get("validation") or "holdout"),
+        "trialCount": total,
+        "seed": spec.get("seed"),
+        "durationMs": int((time.time() - started_at) * 1000),
+        "bestTrial": best["index"],
+        "bestValue": best["value"],
+        "bestParameters": best["parameters"],
+        "history": [
+            {
+                "index": entry["index"],
+                "status": entry["status"],
+                "parameters": entry["parameters"],
+                "value": entry["value"],
+                "durationMs": entry["duration_ms"],
+                "error": entry.get("error"),
+            }
+            for entry in history
+        ],
+    }
+    try:
+        _write_result(output_dir / "optimization.json", optimization_block)
+    except OSError as exc:
+        context.log(f"优化摘要写入失败：{exc}")
+
+    # 最优试验的产物、结果、图件作为本次运行的主结果对外呈现。
+    # 试验产物原本落在 trials/trial_NNN 下，这里复制到 best_trial，
+    # 让结果面板、导出与绘图都只依赖输出目录下的一层相对路径。
+    best_dir = trials_root / f"trial_{best['index']:03d}"
+    staging = output_dir / "best_trial"
+    try:
+        if staging.exists():
+            shutil.rmtree(staging)
+        shutil.copytree(best_dir, staging)
+    except OSError as exc:
+        context.log(f"最优试验产物复制失败：{exc}")
+
+    artifacts = _normalize_artifacts(staging, best.get("raw_artifacts") or [])
+    for item in artifacts:
+        item["path"] = f"best_trial/{item['path']}"
+    artifacts.append(
+        {
+            "name": "optimization_history.csv",
+            "path": "optimization_history.csv",
+            "kind": "csv",
+        }
+    )
+    artifacts.append(
+        {"name": "optimization.json", "path": "optimization.json", "kind": "json"}
+    )
+    results = _normalize_results(staging, best.get("raw_results") or [])
+    for item in results:
+        if item.get("path"):
+            item["path"] = f"best_trial/{item['path']}"
+    results.append(
+        {
+            "type": "table",
+            "title": "参数搜索记录",
+            "description": f"共 {total} 次试验，按试验顺序记录每次的参数与指标。",
+            "columns": history_columns,
+            "rows": history_rows,
+        }
+    )
+    results.append(
+        {
+            "type": "table",
+            "title": "最优参数",
+            "description": f"第 {best['index']} 次试验给出最优 {metric_label}。",
+            "columns": ["参数", "取值"],
+            "rows": [
+                [name, best["parameters"].get(name, "")] for name in parameter_names
+            ]
+            + [[metric_label, round(best["value"], 6)]],
+        }
+    )
+    visualizations = _normalize_visualizations(
+        staging, best.get("visualizations") or []
+    )
+    for item in visualizations:
+        item["data"] = f"best_trial/{item['data']}"
+
+    metrics = dict(best.get("metrics") or {})
+    metrics["优化试验次数"] = total
+    metrics["优化指标"] = metric_label
+    metrics["最优试验序号"] = best["index"]
+
+    preprocessing = best.get("preprocessing")
+    if not isinstance(preprocessing, dict) or not preprocessing:
+        preprocessing = request.get("preprocessing") or {}
+
+    payload = {
+        "runId": context.run_id,
+        "status": "success",
+        "summary": (
+            f"参数优化完成：共 {total} 次试验，最优 {metric_label} = "
+            f"{best['value']:.4f}（第 {best['index']} 次试验）"
+        ),
+        "metrics": metrics,
+        "artifacts": artifacts,
+        "results": results,
+        "visualizations": visualizations,
+        "preprocessing": dict(preprocessing),
+        "optimization": optimization_block,
+    }
+    if best.get("correlation") is not None:
+        payload["correlation"] = best["correlation"]
+
+    _emit(
+        {
+            "type": "optimization_completed",
+            "total": total,
+            "metric": metric_id,
+            "value": best["value"],
+            "bestTrial": best["index"],
+            "parameters": best["parameters"],
+        }
+    )
+    return payload
+
+
 def _write_result(result_path: Path, payload: dict) -> None:
     result_path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = result_path.with_suffix(result_path.suffix + ".tmp")
@@ -365,6 +739,67 @@ def _normalize_results(output_dir: Path, raw_results) -> list[dict]:
     return results
 
 
+def _normalize_visualizations(output_dir: Path, raw_visualizations) -> list[dict]:
+    """把插件声明的图件描述规范化。
+
+    图件协议：{id?, title?, template, data, mapping?, options?, note?}
+    - template 必须写全模板 ID（如 builtin.scatter-fit），由基座注册表解析。
+    - data 是相对本次运行产物目录的数据文件路径，越界或缺失的图件直接丢弃，
+      不影响其余结果，也不让一次绘图声明失败拖垮整个运行。
+    """
+    if raw_visualizations is None:
+        return []
+    if not isinstance(raw_visualizations, (list, tuple)):
+        raise TypeError("visualizations 必须是数组")
+
+    root = output_dir.resolve()
+    normalized: list[dict] = []
+    for index, item in enumerate(raw_visualizations):
+        if not isinstance(item, dict):
+            raise TypeError(f"visualizations[{index}] 必须是对象")
+        template = str(item.get("template") or "").strip()
+        data_text = str(item.get("data") or "").strip()
+        if not template or not data_text:
+            raise ValueError(f"visualizations[{index}] 缺少 template 或 data")
+        full_path = (
+            (root / data_text).resolve()
+            if not os.path.isabs(data_text)
+            else Path(data_text).resolve()
+        )
+        try:
+            relative = full_path.relative_to(root)
+        except ValueError as exc:
+            raise ValueError(
+                f"visualizations[{index}] 的 data 必须位于输出目录：{data_text}"
+            ) from exc
+        # 数据文件由插件自己产出，缺失通常意味着声明写错，直接跳过并在日志里说明。
+        if not full_path.is_file():
+            continue
+
+        entry: dict = {"template": template, "data": relative.as_posix()}
+        identifier = str(item.get("id") or "").strip()
+        if identifier:
+            entry["id"] = identifier
+        title = str(item.get("title") or "").strip()
+        if title:
+            entry["title"] = title
+        note = str(item.get("note") or "").strip()
+        if note:
+            entry["note"] = note
+        mapping = item.get("mapping")
+        if isinstance(mapping, dict):
+            entry["mapping"] = {
+                str(key): str(value).strip()
+                for key, value in mapping.items()
+                if str(value).strip()
+            }
+        options = item.get("options")
+        if isinstance(options, dict):
+            entry["options"] = options
+        normalized.append(entry)
+    return normalized
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="插件驱动的科研算法集成平台统一运行器")
     parser.add_argument("--request", required=True, help="request.json 路径")
@@ -400,6 +835,14 @@ def main() -> int:
         threading.Thread(target=_listen_stdin, daemon=True).start()
         _STDIN_READY.wait(timeout=1.0)
         context.log("插件模块加载完成。")
+        run_mode = str(request.get("runMode") or "normal").strip().lower()
+        if run_mode == "optimization":
+            # 参数优化：同一进程内顺序执行多次试验，不额外起子进程。
+            payload = _run_optimization(context, request, function, output_dir)
+            context.report_progress(100, "优化完成")
+            _write_result(result_path, payload)
+            _emit({"type": "result", **payload})
+            return 0
         result = function(
             context, request.get("inputs", {}), request.get("parameters", {})
         )
@@ -420,6 +863,10 @@ def main() -> int:
         raw_results = list(result.get("results") or [])
         raw_results.extend(context._extra_results)
         results = _normalize_results(output_dir, raw_results)
+        # 图件声明：与 results/artifacts 并列，由基座按模板 ID 渲染，插件不写界面代码。
+        visualizations = _normalize_visualizations(
+            output_dir, result.get("visualizations")
+        )
         payload = {
             "runId": run_id,
             "status": "success",
@@ -427,6 +874,7 @@ def main() -> int:
             "metrics": metrics,
             "artifacts": artifacts,
             "results": results,
+            "visualizations": visualizations,
         }
         # 实际使用的预处理策略：插件返回优先，否则回落基座声明的声明值。
         preprocessing = result.get("preprocessing")
@@ -448,6 +896,7 @@ def main() -> int:
             "metrics": {},
             "artifacts": [],
             "results": [],
+            "visualizations": [],
         }
         _write_result(result_path, payload)
         _emit({"type": "cancelled", "message": payload["summary"]})
@@ -461,6 +910,7 @@ def main() -> int:
             "metrics": {},
             "artifacts": [],
             "results": [],
+            "visualizations": [],
         }
         _write_result(result_path, payload)
         _emit({"type": "error", "message": payload["summary"]})

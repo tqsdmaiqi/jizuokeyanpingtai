@@ -146,7 +146,7 @@ Plugins/DemoCustomUI/
    └─ DemoCustomUI.Plugin.UI.dll      ← 构建产物（由 Copy target 复制到此处）
 ```
 
-**`plugin.json` 要点**：`id = demo_custom_ui`，`algorithmId = demo_custom_ui_regression`，名称「自定义界面示例（线性回归）」，`capabilities = ["tabular.regression"]`，`runtime.environmentId = scientific-base`，输入 `data` 使用 `builtin.tabular`，参数 `train_ratio`（0.8，0.5–0.95，步长 0.05）与 `fit_intercept`（true）。
+**`plugin.json` 要点**：`id = demo_custom_ui`，`algorithmId = demo_custom_ui_regression`，名称「自定义界面示例（线性回归）」，`capabilities = ["demo.custom_ui"]`，`runtime.environmentId = scientific-base`，输入 `data` 使用 `builtin.tabular`，参数 `train_ratio`（0.8，0.5–0.95，步长 0.05）与 `fit_intercept`（true）。
 
 **页面控件（全部齐备）**
 
@@ -215,7 +215,7 @@ RunPipelineAsync(PluginEntry, JsonObject inputs, JsonObject parameters)
 | 程序启动             | ✅ 进程启动成功，主窗口标题 `科研小宝藏 · 结果图增强版`                                                                                                                                                                                                                                                                           |
 | 只有主窗口一个窗口   | ✅ `TOPWINDOW_COUNT = 1`（`DemoCustomUI` 页面未创建任何独立窗口）                                                                                                                                                                                                                                                                 |
 | 插件列表包含示例插件 | ✅ 分组「表格数据分析 / 回归预测（5）」下第一项即为「自定义界面示例（线性回归）」，描述「普通最小二乘线性回归 · v1.0.0 · 正常就绪」                                                                                                                                                                                               |
-| 自定义 UI 加载成功   | ✅ 选中后宿主面板显示，页面标题为「自定义界面示例（线性回归）」，副标题正确渲染「能力：tabular.regression · 版本：1.0.0」——这些文本来自 `IPluginContext.Plugin`，说明上下文注入生效                                                                                                                                               |
+| 自定义 UI 加载成功   | ✅ 选中后宿主面板显示，页面标题为「自定义界面示例（线性回归）」，副标题正确渲染「能力：demo.custom_ui · 版本：1.0.0」——这些文本来自 `IPluginContext.Plugin`，说明上下文注入生效                                                                                                                                                   |
 | 页面控件齐备         | ✅ 按 `AutomationId` 逐个确认存在：`TitleText`、`SubtitleText`、`PathBox`、`PickFileButton`、`TargetBox`、`FeaturesBox`、`TrainRatioBox`、`FitInterceptBox`、`RunButton`、`CancelButton`、`HomeButton`、`RunProgress`、`StatusText`、`LogList`、`ResultSummaryText`。错误页不含这些控件，故控件存在即证明是插件页面而非回退错误页 |
 | 模板注册表可查询     | ✅ 插件页面通过 `context.InputTemplates` 取到 `builtin.tabular`，文件选择按钮的过滤器即由此生成                                                                                                                                                                                                                                   |
 | 9 个内置模板         | ✅ 代码核对（`BuiltinInputTemplateProvider` 注册 9 项）                                                                                                                                                                                                                                                                           |

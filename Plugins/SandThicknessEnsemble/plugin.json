@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 2,
+  "id": "SandThicknessEnsemble",
+  "algorithmId": "sand_thickness_ensemble",
+  "name": "砂厚预测（集成 MLP · 虚拟样本 · 超参搜索）",
+  "method": "集成 MLP 多随机种子 + 虚拟样本增强 + 随机超参搜索",
+  "category": "储层预测",
+  "capabilities": ["reservoir.sand_thickness"],
+  "description": "把地震属性表与井点砂厚标签串成一条完整流程：属性解析→按坐标合并→缺失/零值清洗→井点取样→互信息特征筛选→虚拟样本生成→集成 MLP 训练→超参搜索→精度评估→全区网格预测→FSASCII 导出。支持一次运行多个数据集文件夹。",
+  "version": "1.0.0",
+  "author": "科研小宝藏（集成自海南砂厚 1107 工作流）",
+  "entryPoint": "algorithm.py:run",
+  "runtime": {
+    "environmentId": "scientific-base"
+  },
+  "preprocessing": {
+    "needsTarget": false,
+    "needsFeatures": false,
+    "targetKind": "numeric",
+    "missingPolicy": "keep",
+    "numericOnly": false
+  },
+  "ui": {
+    "mode": "custom",
+    "assembly": "UI/SandThicknessEnsemble.Plugin.UI.dll",
+    "entryType": "SandThicknessEnsemble.Plugin.UI.SandThicknessPageProvider",
+    "hint": "可一次添加多个数据集（数据根目录或单个层位子目录）。默认按正式规模运行，正式规模单数据集可能需要数十分钟。",
+    "resultHint": "结果区按数据集给出精度指标、网格预测表与图件；产物目录见运行结束后的路径提示。"
+  },
+  "inputs": [
+    {
+      "id": "datasets",
+      "name": "datasets",
+      "label": "数据集根目录（可选，界面上可再追加多个）",
+      "template": "builtin.folder",
+      "required": false,
+      "multiple": true,
+      "description": "目录结构要求：<根目录>/<层位>/ 下放置属性文件与标签表（默认砂厚.csv）。若直接选某个层位子目录也可识别。"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "folders",
+      "label": "数据集文件夹清单",
+      "type": "string",
+      "group": "数据集",
+      "required": false,
+      "description": "由插件界面自动填入：既可以是数组，也可以是换行/分号分隔的路径字符串。留空时改用输入项 datasets 的路径。"
+    },
+    {
+      "name": "layers",
+      "label": "层位（留空自动识别）",
+      "type": "string",
+      "group": "数据集",
+      "default": "",
+      "description": "逗号分隔，例如 IA,IIb。留空时自动取数据根目录下含标签表的子目录。"
+    },
+    {
+      "name": "label_file",
+      "label": "标签文件名",
+      "type": "string",
+      "group": "数据集",
+      "default": "砂厚.csv",
+      "description": "每个层位目录下的井点标签表文件名。"
+    },
+    {
+      "name": "test_mode",
+      "label": "快速自测模式（缩小规模）",
+      "type": "boolean",
+      "group": "运行规模",
+      "default": false,
+      "description": "开启后模型数/轮数/调参次数大幅缩小并给产物加 _test 后缀，仅用于跑通流程。"
+    },
+    {
+      "name": "n_models",
+      "label": "集成模型数",
+      "type": "integer",
+      "group": "运行规模",
+      "default": 10,
+      "min": 1,
+      "max": 64,
+      "description": "正式规模默认 10 个随机种子 MLP 做集成平均。"
+    },
+    {
+      "name": "epochs",
+      "label": "训练轮数上限",
+      "type": "integer",
+      "group": "运行规模",
+      "default": 1200,
+      "min": 10,
+      "max": 20000
+    },
+    {
+      "name": "n_trials",
+      "label": "超参搜索次数",
+      "type": "integer",
+      "group": "运行规模",
+      "default": 12,
+      "min": 1,
+      "max": 200
+    },
+    {
+      "name": "skip_tune",
+      "label": "跳过超参搜索",
+      "type": "boolean",
+      "group": "运行规模",
+      "default": false,
+      "description": "勾选后只训练基础集成模型，不做随机搜索，节省大量时间。"
+    },
+    {
+      "name": "no_clean",
+      "label": "保留全部中间文件",
+      "type": "boolean",
+      "group": "运行规模",
+      "default": true,
+      "description": "默认保留 single/merged 等中间产物，便于排查问题。取消勾选才执行清理阶段。"
+    },
+    {
+      "name": "device",
+      "label": "计算设备",
+      "type": "enum",
+      "group": "运行规模",
+      "default": "auto",
+      "options": ["auto", "cpu", "cuda"]
+    },
+    {
+      "name": "seed",
+      "label": "随机种子",
+      "type": "integer",
+      "group": "运行规模",
+      "default": 2024,
+      "min": 1,
+      "max": 999999
+    },
+    {
+      "name": "use_xy_features",
+      "label": "把 x/y 坐标作为特征",
+      "type": "boolean",
+      "group": "特征与模型",
+      "default": true
+    },
+    {
+      "name": "selected_only",
+      "label": "只用筛选后的特征",
+      "type": "boolean",
+      "group": "特征与模型",
+      "default": true,
+      "description": "勾选后按互信息得分只保留 top_k 个属性；取消则全部属性参与训练。"
+    },
+    {
+      "name": "top_k",
+      "label": "保留特征数 top_k",
+      "type": "integer",
+      "group": "特征与模型",
+      "default": 5,
+      "min": 1,
+      "max": 64
+    },
+    {
+      "name": "hidden_dim",
+      "label": "隐层宽度 hidden_dim",
+      "type": "integer",
+      "group": "模型超参",
+      "default": 16,
+      "min": 8,
+      "max": 32,
+      "description": "单个 MLP 的隐层神经元数。缺省值与取值上限来自 pipeline/config.toml 的 [model.params] 与 [search.space]。"
+    },
+    {
+      "name": "dropout",
+      "label": "Dropout 比例",
+      "type": "number",
+      "group": "模型超参",
+      "default": 0.5,
+      "min": 0.2,
+      "max": 0.5,
+      "description": "丢弃比例，抑制小样本过拟合。取值范围与 [search.space] 保持一致。"
+    },
+    {
+      "name": "lr",
+      "label": "学习率 lr",
+      "type": "number",
+      "group": "模型超参",
+      "default": 0.0005,
+      "min": 0.0002,
+      "max": 0.001,
+      "description": "Adam 学习率。取值范围与 [search.space] 保持一致。"
+    },
+    {
+      "name": "weight_decay",
+      "label": "权重衰减 weight_decay",
+      "type": "number",
+      "group": "模型超参",
+      "default": 0.001,
+      "min": 0.0,
+      "max": 0.01,
+      "description": "L2 正则强度。取值范围与 [search.space] 保持一致。"
+    }
+  ],
+  "optimization": {
+    "enabled": true,
+    "methods": ["random"],
+    "defaultTrials": 12,
+    "supportedMetrics": ["r2", "rmse", "mae"],
+    "defaultMetric": "r2",
+    "supportedValidation": ["holdout"],
+    "defaultValidation": "holdout",
+    "parameters": [
+      { "name": "hidden_dim", "values": [8, 16, 32] },
+      { "name": "dropout", "values": [0.2, 0.35, 0.5] },
+      { "name": "lr", "values": [0.001, 0.0005, 0.0002] },
+      { "name": "weight_decay", "values": [0.0, 0.001, 0.01] }
+    ]
+  }
+}

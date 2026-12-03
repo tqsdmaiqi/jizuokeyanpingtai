@@ -7,13 +7,13 @@
 
 ## 1. 现有目录/文件管理方式审计
 
-| 位置                            | 实际内容                                                                                                                     | 是否自动清理                       |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `Cache/`                        | **不存在**。缓存全部在内存里：`DataAnalysisService._cache`、`DataCleaningService._cache`、`EnvironmentService._versionCache` | 内存缓存，点一次清理即释放         |
-| `Logs/`                         | **不存在**。日志分散落盘：每个运行目录一个 `run.log` + `Temp/ui-crash.log`                                                   | 超期 `run.log` 可自动清理          |
-| `Temp/`                         | 一次性中转文件、探针 JSON、崩溃日志、历史的验证工程目录（`ScratchSuffix = ".tmp"` 的半成品结果也在这里）                     | 整目录视为本程序缓存，可清理       |
-| `Projects/<项目>/Runs/run_NNN/` | `request.json`、`parameters.json`、`result.json`、`run.log`、`artifacts/*.joblib`、预测结果 CSV                              | **禁止自动清理**，仅用户勾选后删除 |
-| `Plugins/`、`Config/`           | 插件代码与配置                                                                                                               | **永不进入清理范围**               |
+| 位置                            | 实际内容                                                                                                 | 是否自动清理                       |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `Cache/`                        | **不存在**。缓存全部在内存里：`DataAnalysisService._cache`、`EnvironmentService._versionCache`           | 内存缓存，点一次清理即释放         |
+| `Logs/`                         | **不存在**。日志分散落盘：每个运行目录一个 `run.log` + `Temp/ui-crash.log`                               | 超期 `run.log` 可自动清理          |
+| `Temp/`                         | 一次性中转文件、探针 JSON、崩溃日志、历史的验证工程目录（`ScratchSuffix = ".tmp"` 的半成品结果也在这里） | 整目录视为本程序缓存，可清理       |
+| `Projects/<项目>/Runs/run_NNN/` | `request.json`、`parameters.json`、`result.json`、`run.log`、`artifacts/*.joblib`、预测结果 CSV          | **禁止自动清理**，仅用户勾选后删除 |
+| `Plugins/`、`Config/`           | 插件代码与配置                                                                                           | **永不进入清理范围**               |
 
 审计时的实测基线（清理前）：
 

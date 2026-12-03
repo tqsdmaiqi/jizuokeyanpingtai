@@ -32,11 +32,21 @@ PluginManagerService.Refresh()
                                                 //   preprocessing、ui.assembly 是否在插件目录内且存在
             └─ CapabilityRegistryService.ValidatePluginCapabilities(entry)
                                                 // 填 entry.UnknownCapabilities，未知能力即非法
-  └─ 产出 List<PluginEntry> → 转 List<PluginNavItem>（按 GroupHeader / CapabilityId 分组）
+  └─ 产出 List<PluginEntry> → 转 List<PluginNavItem>（按 Group / CapabilityId 分层）
 ```
 
+左侧导航是两级结构，便于插件变多后检索：
+
+- 一级是「分组」（`capabilities.json` 的 `groups`，如「测井曲线」「储层表征」「储层参数预测」），可点击折叠/展开，
+  分组对象在窗口内缓存复用，所以折叠状态不会被搜索或刷新重置；标题右侧另有「展开 / 收起」按钮批量控制。
+  分组下没有任何插件时，对应筛选项自动置灰不可点，避免点出空列表。
+- 二级是「任务」（`capabilities`，如「砂体厚度预测（1）」），只在组内第一个算法上方显示一次。
+- 搜索时（`PluginSearchBox`）自动展开命中分组，避免结果被折叠隐藏。
+
 - 元数据唯一来源是各插件的 `plugin.json`，基座不维护第二份算法清单。
-- 一个能力（Capability）可挂多个算法：`tabular.regression` 下同时存在随机森林回归、储层砂体厚度预测、SVR、XGBoost、自定义界面示例五个插件，验证了「能力可扩展、多算法并列」的分组语义。
+- 分类维度是**科研任务对象**（砂体厚度预测、储层分类、岩相识别等），而不是机器学习任务类型（回归/分类）。
+- 一个任务（Capability）可挂多个算法：`general.regression` 下挂 3 个通用基线算法、`welllog.curve_reconstruction` 下挂 2 个曲线重构算法，
+  验证了「任务可扩展、多算法并列」的分组语义（完整清单见 5.4 节）。
 
 ### 2.2 界面选择链
 
@@ -97,7 +107,7 @@ PluginNavigationService                        // 单一导航栈
 
 | #   | 验收项                                               | 结论             | 依据摘要                                                                                                                                                                                                                                                                                      |
 | --- | ---------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | 层级管理（域/组 → 能力 → 算法 → 插件）               | **PASS**         | `capabilities.json` 定义 4 组 7 能力；`CapabilityRegistryService` 校验插件声明的能力存在性；插件以 `algorithmId` + `capabilities[]` 挂接；同能力多算法并排（5 个算力同属 `tabular.regression`）                                                                                               |
+| 1   | 层级管理（分组 → 任务 → 算法 → 插件）                | **PASS**         | `capabilities.json` 定义 8 组 12 任务；`CapabilityRegistryService` 校验插件声明的任务存在性；插件以 `algorithmId` + `capabilities[]` 挂接；同任务多算法并排（3 个通用基线同属 `general.regression`）                                                                                          |
 | 2   | 数据模板注册机制                                     | **PASS**         | `InputTemplateRegistry` 内置 9 个模板 + `RegisterProvider(IInputTemplateProvider)` 第三方扩展点 + `TryResolve` 未知模板显式报错；插件仅声明 `inputs[].template`，新增模板不改主窗口                                                                                                           |
 | 3   | 普通插件接入                                         | **PASS**         | 仅需 `plugin.json` + `algorithm.py`；扫描 → 校验 → 自动输入区 → 自动参数表单 → `RunPipelineAsync`；实测 4 个普通插件（随机森林/SVR/XGBoost/储层砂体）全部出现在算法库                                                                                                                         |
 | 4   | 自定义 UI 插件接入                                   | **PASS**         | `Sdk/IPluginContext.cs` + `Sdk/IPluginPageProvider.cs` 构成 SDK；`plugin.json.ui` 声明 `assembly` / `entryType`；`DemoCustomUI.UI` 为独立编译的 WPF 类库（独立 csproj、构建后自动拷回插件目录）；实机加载成功，页面 16 个命名控件中 15 个可被 UI 自动化识别（`ResultPanel` 为空容器故不可见） |
@@ -117,7 +127,7 @@ PluginNavigationService                        // 单一导航栈
 | 能力注册       | `Services/CapabilityRegistryService.cs` | `Groups`、能力查询、`ValidatePluginCapabilities(PluginEntry)` 填充 `UnknownCapabilities`                                                                                                                                                                                                                                                |
 | 模板注册       | `Services/InputTemplateRegistry.cs`     | 第 14–18 行常量；28 行 `RegisterProvider(new BuiltinInputTemplateProvider())`；62 行 `RegisterProvider`；75 行 `TryResolve`；143–241 行 9 个模板定义（`builtin.tabular` / `raster` / `vector` / `point` / `grid3d` / `timeseries` / `file` / `folder` / `model-file`）                                                                  |
 | 模板模型       | `Models/InputTemplateModels.cs`         | `InputTemplateDefinition`（含 `TemplateProvider`、`Selection`、`SupportsFields`、`ParsedByBase`）；`IInputTemplateProvider { ProviderId; GetTemplates(); }`                                                                                                                                                                             |
-| 插件模型       | `Models/PluginModels.cs`                | `PluginEntry`（`Manifest`/`Directory`/`IsValid`/`Error`/`UnknownCapabilities`，`CanRun => IsValid`）；`PluginNavItem`（`GroupHeader`/`CapabilityId`/`Readiness`/`Error`）                                                                                                                                                               |
+| 插件模型       | `Models/PluginModels.cs`                | `PluginEntry`（`Manifest`/`Directory`/`IsValid`/`Error`/`UnknownCapabilities`，`CanRun => IsValid`）；`PluginNavGroup`（`Id`/`Name`/`Order`/`Count`/`IsExpanded`/`Label`，可折叠分组头）；`PluginNavItem`（`Group`/`CapabilityHeader`/`ShowCapabilityHeader`/`CapabilityId`/`Readiness`/`Error`）                                       |
 | 插件扫描校验   | `Services/PluginManagerService.cs`      | `Refresh` / `LoadEntry` / `Import` / `ValidateManifest`（id 格式、能力存在性、preprocessing、`ui.assembly` 必须位于插件目录内且文件存在）                                                                                                                                                                                               |
 | 插件 SDK       | `Sdk/IPluginContext.cs`                 | `PluginInfo` / `PluginInputValue` / `PluginInvocation` / `PluginRunOutcome` / `PluginProgress` / `IPluginContext`；XML 注释明确「插件界面不得自己创建 Python 进程或 Runner」                                                                                                                                                            |
 | 页面契约       | `Sdk/IPluginPageProvider.cs`            | `FrameworkElement CreateView(IPluginContext context)`                                                                                                                                                                                                                                                                                   |
@@ -152,7 +162,7 @@ dotnet build ".\插件驱动的科研算法集成平台.slnx" --nologo
 | 主窗口标题                   | 科研小宝藏 · 结果图增强版                                                                                                                                                                                          |
 | 顶层窗口数                   | **1**（`TOPWINDOW_COUNT=1`）                                                                                                                                                                                       |
 | 左侧导航可进入算法库         | 成功                                                                                                                                                                                                               |
-| 算法库插件条目数             | **5**                                                                                                                                                                                                              |
+| 算法库插件条目数             | **5**（本报告为当轮快照；后续旧算法本地化后实际为 **11**，见下方说明）                                                                                                                                             |
 | 条目名称                     | 自定义界面示例（线性回归） / 随机森林回归 / 储层砂体厚度预测（BRT 梯度提升树） / 支持向量回归（SVR） / XGBoost 回归                                                                                                |
 | 选中普通插件后运行状态       | 就绪（自动表单模式可用，`运行算法` 按钮可识别）                                                                                                                                                                    |
 | 选中自定义 UI 插件后宿主标题 | 自定义界面示例（线性回归）                                                                                                                                                                                         |
@@ -171,6 +181,37 @@ dotnet build ".\插件驱动的科研算法集成平台.slnx" --nologo
 | 压力测试 / 重复启动                      | 未执行（按任务要求不做）         | —                                                                                                                                                       |
 
 > 说明：端到端运行链路的**代码路径**已完整闭环（`PluginPageContext.RunAsync` → `ExecutePluginInvocationAsync` → `RunPipelineAsync` → `PythonRunnerService.Start`），且 4 个普通插件与自定义 UI 插件共用同一条链路，链路上不存在插件专属分支。本轮未取到的是「这条链路被完整走通一次」的运行时日志，而非链路缺失。
+
+### 5.4 后续增补：旧算法本地化后的算法库实际构成
+
+上表是分组折叠功能交付当轮的快照。旧算法本地化完成后，算法库实际为 **11 个插件**；
+随后分类维度从「机器学习任务类型（回归/分类）」改为「科研任务对象」，现为 **8 组 12 任务**（其中 3 组暂无算法，chip 置灰）：
+
+```
+测井曲线（2）
+  曲线重构（2）
+    CurveReconstruction            曲线重构（LSTM / XGBoost）
+    CurveReconstructionTransformer 曲线重构（Transformer）
+储层表征（3）
+  岩相识别（1）    Lithofacies              岩相识别（XGBoost / 一维 CNN）
+  成岩相识别（1）  DiageneticFacies         成岩相识别（随机森林 / SVM）
+  储层分类（1）    ReservoirClassification  储层分类（GBDT 梯度提升分类）
+储层参数预测（2）
+  砂体厚度预测（1） ReservoirSandThickness  储层砂体厚度预测（BRT 梯度提升树）
+  储层物性预测（1） ReservoirProperties     储层物性预测（孔隙度/渗透度回归）
+通用建模（3）
+  通用回归（3）    RandomForestRegression  随机森林回归
+                   SVRRegression           支持向量回归（SVR）
+                   XGBoostRegression       XGBoost 回归
+示例与模板（1）
+  自定义界面示例（1） DemoCustomUI         自定义界面示例（线性回归）
+
+[置灰不可点] 遥感影像分析 / 空间分析 / 地学建模
+```
+
+这组数据同时验证了分组折叠的扩展性：算法从 5 个增长到 11 个后，无需任何 C# 改动，
+新插件自动按 `plugin.json` 的 `capabilities` 归入对应分组；后续从「回归/分类」改为科研任务维度，同样只需改配置。
+迁移决策与冒烟读数见 `docs/migration-report.md` 第 5 节。
 
 ---
 

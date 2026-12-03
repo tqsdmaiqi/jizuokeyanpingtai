@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 2,
+  "id": "lithofacies",
+  "algorithmId": "lithofacies_xgb_cnn",
+  "name": "岩相识别（XGBoost / 一维 CNN）",
+  "method": "XGBoost 多分类 或 一维卷积神经网络（PyTorch）",
+  "category": "分类",
+  "capabilities": ["reservoir.lithofacies"],
+  "description": "用测井曲线识别岩相，可选用 XGBoost 或一维 CNN。",
+  "version": "1.0.0",
+  "author": "科研小宝藏",
+  "entryPoint": "algorithm.py:run",
+  "runtime": {
+    "environmentId": "scientific-base"
+  },
+  "preprocessing": {
+    "needsTarget": true,
+    "needsFeatures": true,
+    "targetKind": "categorical",
+    "missingPolicy": "drop",
+    "numericOnly": true
+  },
+  "ui": {
+    "hint": "目标是岩相名称。",
+    "resultHint": "CNN 模式会额外保存 torch 权重，需同一环境加载。"
+  },
+  "inputs": [
+    {
+      "name": "data",
+      "label": "输入数据表",
+      "type": "table",
+      "required": true,
+      "description": "CSV 或 Excel 表格，含岩相标签列与数值特征列。",
+      "formats": [".csv", ".xlsx", ".xls"]
+    }
+  ],
+  "parameters": [
+    {
+      "name": "train_ratio",
+      "label": "训练集比例",
+      "type": "number",
+      "default": 0.8,
+      "min": 0.5,
+      "max": 0.95,
+      "step": 0.05,
+      "group": "数据切分"
+    },
+    {
+      "name": "model_type",
+      "label": "模型选择",
+      "type": "enum",
+      "default": "XGBoost（推荐）",
+      "options": ["XGBoost（推荐）", "一维 CNN（PyTorch）"],
+      "group": "模型参数"
+    },
+    {
+      "name": "search_mode",
+      "label": "超参数策略",
+      "type": "enum",
+      "default": "随机搜索（沿用旧平台）",
+      "options": ["随机搜索（沿用旧平台）", "手动参数（快速运行）"],
+      "group": "模型参数"
+    },
+    {
+      "name": "random_search_iter",
+      "label": "随机搜索次数",
+      "type": "integer",
+      "default": 30,
+      "min": 5,
+      "max": 200,
+      "group": "模型参数"
+    },
+    {
+      "name": "xgb_n_estimators",
+      "label": "XGBoost 树数量（手动模式）",
+      "type": "integer",
+      "default": 200,
+      "min": 10,
+      "max": 2000,
+      "group": "模型参数"
+    },
+    {
+      "name": "xgb_max_depth",
+      "label": "XGBoost 最大深度（手动模式）",
+      "type": "integer",
+      "default": 4,
+      "min": 1,
+      "max": 20,
+      "group": "模型参数"
+    },
+    {
+      "name": "xgb_learning_rate",
+      "label": "XGBoost 学习率（手动模式）",
+      "type": "number",
+      "default": 0.1,
+      "min": 0.001,
+      "max": 0.5,
+      "step": 0.001,
+      "group": "模型参数"
+    },
+    {
+      "name": "cnn_conv_filters",
+      "label": "CNN 卷积通道数",
+      "type": "integer",
+      "default": 32,
+      "min": 4,
+      "max": 512,
+      "group": "CNN 参数"
+    },
+    {
+      "name": "cnn_dense_units",
+      "label": "CNN 全连接单元数",
+      "type": "integer",
+      "default": 64,
+      "min": 8,
+      "max": 1024,
+      "group": "CNN 参数"
+    },
+    {
+      "name": "cnn_learning_rate",
+      "label": "CNN 学习率",
+      "type": "number",
+      "default": 0.001,
+      "min": 0.00001,
+      "max": 0.1,
+      "step": 0.0001,
+      "group": "CNN 参数"
+    },
+    {
+      "name": "cnn_epochs",
+      "label": "CNN 训练轮数",
+      "type": "integer",
+      "default": 60,
+      "min": 1,
+      "max": 1000,
+      "group": "CNN 参数"
+    },
+    {
+      "name": "cnn_batch_size",
+      "label": "CNN 批大小",
+      "type": "integer",
+      "default": 32,
+      "min": 1,
+      "max": 512,
+      "group": "CNN 参数"
+    },
+    {
+      "name": "oversampling",
+      "label": "过采样方式",
+      "type": "enum",
+      "default": "RWDLS 相对密度过采样",
+      "options": ["不处理", "RWDLS 相对密度过采样", "SMOTE 合成少数类"],
+      "group": "样本均衡"
+    },
+    {
+      "name": "rwdls_target_min_count",
+      "label": "RWDLS 目标类别样本数",
+      "type": "integer",
+      "default": 120,
+      "min": 10,
+      "max": 100000,
+      "group": "样本均衡"
+    },
+    {
+      "name": "missing_value_handling",
+      "label": "缺失值处理",
+      "type": "enum",
+      "default": "删除缺失行",
+      "options": ["删除缺失行", "均值填充", "中位数填充"],
+      "group": "数据预处理"
+    }
+  ],
+  "optimization": {
+    "enabled": true,
+    "methods": ["random"],
+    "defaultTrials": 20,
+    "supportedMetrics": ["accuracy", "macro_f1"],
+    "defaultMetric": "accuracy",
+    "supportedValidation": ["holdout"],
+    "defaultValidation": "holdout",
+    "parameters": [
+      { "name": "search_mode", "values": ["手动参数（快速运行）"] },
+      { "name": "xgb_n_estimators", "min": 100, "max": 600, "step": 50 },
+      { "name": "xgb_max_depth", "min": 3, "max": 10, "step": 1 },
+      { "name": "xgb_learning_rate", "min": 0.01, "max": 0.3, "step": 0.01 },
+      { "name": "train_ratio", "min": 0.6, "max": 0.9, "step": 0.05 }
+    ]
+  }
+}

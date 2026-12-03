@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 from pathlib import Path
 from typing import Callable
@@ -42,7 +43,14 @@ def read_table(path: Path) -> pd.DataFrame:
     suffix = path.suffix.lower()
     if suffix == ".csv":
         return pd.read_csv(path)
-    if suffix in {".xlsx", ".xls"}:
+    if suffix == ".xls":
+        # 旧版 .xls 依赖 xlrd，环境里通常只装了 openpyxl；提前给出可操作的提示。
+        if importlib.util.find_spec("xlrd") is None:
+            raise ValueError(
+                "读取 .xls 需要 xlrd（当前环境未安装）。请在 Excel 里另存为 .xlsx 或 .csv 后重试。"
+            )
+        return pd.read_excel(path)
+    if suffix == ".xlsx":
         return pd.read_excel(path)
     raise ValueError(f"不支持的数据格式：{suffix}")
 
@@ -248,8 +256,11 @@ def run_regression(
 
     # 仅补充输出字段，不改变训练、预测或评价计算。
     coordinate_names = {str(c).lower(): str(c) for c in frame.columns}
+    # 记录可用的空间坐标列，后面据此决定是否登记二维空间分布图件。
+    spatial_columns: tuple[str, str] | None = None
     if "x" in coordinate_names and "y" in coordinate_names:
-        for name in (coordinate_names["x"], coordinate_names["y"]):
+        spatial_columns = (coordinate_names["x"], coordinate_names["y"])
+        for name in spatial_columns:
             if name not in output.columns:
                 output[name] = frame.loc[full.index, name].to_numpy()
 
@@ -265,6 +276,21 @@ def run_regression(
     scaler_path = output_dir / "scaler.joblib"
     joblib.dump(estimator, model_path)
     joblib.dump(scaler, scaler_path)
+
+    # 特征重要性：只读取估计器已经算好的属性，不为出图额外训练或重算模型。
+    # SVR 这类没有 feature_importances_ 的估计器直接跳过该图件，不做代理计算。
+    importance_frame: pd.DataFrame | None = None
+    raw_importances = getattr(estimator, "feature_importances_", None)
+    if raw_importances is not None and len(raw_importances) == len(features):
+        importance_frame = pd.DataFrame(
+            {
+                "feature": [str(name) for name in features],
+                "importance": [float(value) for value in raw_importances],
+            }
+        )
+        importance_frame.to_csv(
+            output_dir / "feature_importance.csv", index=False, encoding="utf-8-sig"
+        )
 
     # 预处理记录直接取平台层的输出，界面与预测阶段共用同一份口径。
     preprocessing = prep_model.record.to_dict()
@@ -367,18 +393,82 @@ def run_regression(
         },
     ]
 
+    # 统一的图件声明：基座按 template 选模板、按 data 读产物、按 mapping 认列，
+    # 一个算法可以声明任意多张图，无需改基座界面代码。
+    visualizations: list[dict] = [
+        {
+            "id": "fit",
+            "title": f"{target} 实测—预测",
+            "template": "builtin.scatter-fit",
+            "data": "validation_predictions.csv",
+            "mapping": {"x": "observed", "y": "predicted"},
+            "note": "验证集散点，虚线为 1:1 理想线，实线为最小二乘拟合",
+        },
+        {
+            "id": "residual",
+            "title": "残差诊断",
+            "template": "builtin.residual",
+            "data": "validation_predictions.csv",
+            "mapping": {
+                "x": "predicted",
+                "observed": "observed",
+                "predicted": "predicted",
+            },
+            "note": "残差 = 实测 − 预测，0 线为无系统偏差参考",
+        },
+    ]
+    if importance_frame is not None:
+        visualizations.append(
+            {
+                "id": "importance",
+                "title": "特征重要性",
+                "template": "builtin.feature-importance",
+                "data": "feature_importance.csv",
+                "mapping": {"label": "feature", "value": "importance"},
+                "note": "估计器自带的特征重要性，降序排列",
+            }
+        )
+    if spatial_columns is not None:
+        visualizations.append(
+            {
+                "id": "spatial",
+                "title": f"{target} 空间分布",
+                "template": "builtin.spatial-map",
+                "data": "prediction.csv",
+                "mapping": {
+                    "x": spatial_columns[0],
+                    "y": spatial_columns[1],
+                    "value": prediction_column,
+                },
+                "note": "按 X/Y 等比例绘制点位，颜色表示预测值",
+            }
+        )
+
+    artifacts = [
+        {
+            "name": "验证集实测与预测",
+            "path": "validation_predictions.csv",
+            "kind": "csv",
+        },
+        {"name": "预测结果 CSV", "path": "prediction.csv", "kind": "csv"},
+        {"name": "模型文件", "path": "model.joblib", "kind": "joblib"},
+        {"name": "缩放器", "path": "scaler.joblib", "kind": "joblib"},
+        {"name": "预处理记录", "path": "preprocessing.json", "kind": "json"},
+        {"name": "预处理模型", "path": "preprocessing.joblib", "kind": "joblib"},
+    ]
+    # 只有真的落盘了才登记产物，否则基座做路径校验时会因文件缺失报错。
+    if importance_frame is not None:
+        artifacts.append(
+            {"name": "特征重要性", "path": "feature_importance.csv", "kind": "csv"}
+        )
+
     return {
         "status": "success",
         "summary": summary,
         "metrics": metrics,
         "results": results,
         "preprocessing": preprocessing,
-        "artifacts": [
-            {"name": "验证集实测与预测", "path": "validation_predictions.csv", "kind": "csv"},
-            {"name": "预测结果 CSV", "path": "prediction.csv", "kind": "csv"},
-            {"name": "模型文件", "path": "model.joblib", "kind": "joblib"},
-            {"name": "缩放器", "path": "scaler.joblib", "kind": "joblib"},
-            {"name": "预处理记录", "path": "preprocessing.json", "kind": "json"},
-            {"name": "预处理模型", "path": "preprocessing.joblib", "kind": "joblib"},
-        ],
+        # 声明式图件清单：基座读取后按模板渲染，插件侧不出现任何界面代码。
+        "visualizations": visualizations,
+        "artifacts": artifacts,
     }

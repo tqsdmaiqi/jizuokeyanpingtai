@@ -61,7 +61,7 @@
                             Margin="10,0,0,0"
                             VerticalAlignment="Center"
                             Style="{StaticResource MutedTextStyle}"
-                            Text="只删除超过该天数的 run.log；0 或不合法时按 30 天处理。" />
+                            Text="只删除过期 run.log，0 按 30 天处理。" />
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -80,7 +80,7 @@
                         Margin="0,8,0,0"
                         FontSize="11"
                         Foreground="{StaticResource TextMutedBrush}"
-                        Text="只清理 Temp 目录内的临时缓存、以及超过保留天数的 run.log。Plugins、Config、用户原始数据、result.json、artifacts 与模型权重一律不动。"
+                        Text="只清理 Temp 缓存与过期日志，插件、配置、原始数据与结果一律不动。"
                         TextWrapping="Wrap" />
                     <WrapPanel Margin="0,12,0,0">
                         <Button
@@ -162,7 +162,7 @@
                             Margin="12,0,0,0"
                             VerticalAlignment="Center"
                             Style="{StaticResource MutedTextStyle}"
-                            Text="不勾选就不会删除任何运行结果。" />
+                            Text="" />
                     </WrapPanel>
                 </Grid>
             </Border>

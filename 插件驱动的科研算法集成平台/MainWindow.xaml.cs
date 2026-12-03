@@ -32,7 +32,7 @@ public partial class MainWindow : Window
     private readonly PythonRunnerService _pythonRunner = new();
     private readonly RunManagerService _runs = new();
     private readonly ResultExportService _exports = new();
-    private readonly DataCleaningService _dataCleaning = new();
+    private readonly VisualizationTemplateRegistry _visualizations = new();
     private readonly FileCleanupService _fileCleanup = new();
     private readonly ObservableCollection<string> _logs = new();
     private readonly ObservableCollection<RunSummary> _history = new();
@@ -81,6 +81,8 @@ public partial class MainWindow : Window
     private bool _suppressCategoryEvent;
     /// <summary>左侧导航当前选中的功能分组 id；"全部" 表示不筛选。</summary>
     private string _activeGroupId = "全部";
+    /// <summary>左侧导航的领域分组缓存，同一分组复用同一实例，折叠状态不丢。</summary>
+    private readonly Dictionary<string, PluginNavGroup> _navGroups = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>插件页面导航栈（算法库 → 插件页面 → 内部子页面）。</summary>
     private readonly PluginNavigationService _navigation = new();
@@ -171,7 +173,11 @@ public partial class MainWindow : Window
             },
             GoHomeAction = ReturnToAlgorithmLibrary,
             PickFileFunc = PickFileForPlugin,
-            PickFolderFunc = PickFolderForPlugin
+            PickFolderFunc = PickFolderForPlugin,
+            // 参数优化能力同样由基座按 plugin.json 推导，插件界面只负责展示与提交。
+            OptimizationInfoFunc = () => BuildPluginOptimizationInfo(plugin),
+            BuildOptimizationPlanFunc = (method, metric, validation, trials, seed) =>
+                BuildPluginOptimizationPlan(plugin, method, metric, validation, trials, seed)
         };
         return new PluginPageContext(bridge);
     }
@@ -186,7 +192,10 @@ public partial class MainWindow : Window
         try
         {
             var inputs = BuildInputsFromInvocation(invocation);
-            var outcome = await RunPipelineAsync(plugin, inputs, invocation.Parameters);
+            // 插件界面可以声明本次是常规运行还是参数优化；
+            // 优化请求在不传时保持 null，基座就不会往 request.json 写 optimization 段。
+            var outcome = await RunPipelineAsync(
+                plugin, inputs, invocation.Parameters, invocation.RunMode, invocation.Optimization);
             _pluginOutcome = outcome;
             return outcome;
         }
@@ -541,18 +550,27 @@ public partial class MainWindow : Window
 
     private void ViewResult_Click(object sender, RoutedEventArgs e) => ResultSection.BringIntoView();
 
-    /// <summary>顶层分组筛选：全部 + capabilities.json 中登记的功能分组。</summary>
+    /// <summary>
+    /// 顶层任务筛选：全部 + capabilities.json 中登记的任务分组。
+    /// 当前没有任何插件的分组保留 chip 但置灰，让人知道平台规划了该方向，又不会点出空列表。
+    /// </summary>
     private void PopulateGroupFilters()
     {
-        var groups = new List<(string Id, string Label)> { ("全部", "全部") };
-        foreach (var group in _capabilities.Groups.OrderBy(x => x.Order))
-            groups.Add((group.Id, string.IsNullOrWhiteSpace(group.Name) ? group.Id : group.Name));
+        var occupied = CollectOccupiedGroupIds();
 
-        if (!groups.Any(x => x.Id == _activeGroupId)) _activeGroupId = "全部";
+        var groups = new List<(string Id, string Label, bool Enabled)> { ("全部", "全部", true) };
+        foreach (var group in _capabilities.Groups.OrderBy(x => x.Order))
+            groups.Add((
+                group.Id,
+                string.IsNullOrWhiteSpace(group.Name) ? group.Id : group.Name,
+                occupied.Contains(group.Id)));
+
+        // 当前选中的分组如果没有算法了（例如插件被删），回落到「全部」。
+        if (!groups.Any(x => x.Id == _activeGroupId && x.Enabled)) _activeGroupId = "全部";
 
         _suppressCategoryEvent = true;
         GroupFilterPanel.Children.Clear();
-        foreach (var (id, label) in groups)
+        foreach (var (id, label, enabled) in groups)
         {
             var radio = new RadioButton
             {
@@ -560,7 +578,9 @@ public partial class MainWindow : Window
                 Tag = id,
                 GroupName = "CapabilityGroup",
                 Style = (Style)FindResource("FilterChipStyle"),
-                IsChecked = string.Equals(id, _activeGroupId, StringComparison.Ordinal)
+                IsEnabled = enabled,
+                IsChecked = string.Equals(id, _activeGroupId, StringComparison.Ordinal),
+                ToolTip = enabled ? null : "该方向暂无可用算法"
             };
             radio.Checked += GroupChip_Checked;
             GroupFilterPanel.Children.Add(radio);
@@ -568,23 +588,45 @@ public partial class MainWindow : Window
         _suppressCategoryEvent = false;
     }
 
+    /// <summary>统计当前真正挂了算法的任务分组 id，供筛选 chip 判断是否可用。</summary>
+    private HashSet<string> CollectOccupiedGroupIds()
+    {
+        var occupied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var nodes = _capabilities.BuildNodes(_plugins.Plugins);
+        foreach (var node in nodes)
+        {
+            if (node.Algorithms.Count > 0) occupied.Add(node.GroupId);
+        }
+        return occupied;
+    }
+
     /// <summary>
-    /// 刷新左侧导航：插件按功能挂载，组标题形如「表格数据分析 / 回归预测（2）」。
-    /// 一个功能下有多个算法时，这些算法会排在同一组里。
+    /// 刷新左侧导航：插件按「任务分组」挂到同一个可折叠分组下，组内再按具体任务排序。
+    /// 分组对象缓存在 _navGroups 里，所以搜索时应、拖拽刷新时折叠状态不会被重置。
     /// </summary>
     private void RefreshPluginList(string? keepSelectedId = null)
     {
         var search = PluginSearchBox.Text.Trim();
         var nodes = _capabilities.BuildNodes(_plugins.Plugins);
 
+        // 每次刷新先把计数归零，避免搜索后旧数字残留。
+        foreach (var cached in _navGroups.Values) cached.Count = 0;
+
         var items = new List<PluginNavItem>();
-        foreach (var node in nodes)
+        // 先按「任务分组顺序 → 具体任务顺序」排好，分组头与组内条目都会按这个顺序出现。
+        foreach (var node in nodes
+                     .OrderBy(x => x.Group.Order)
+                     .ThenBy(x => x.Definition.Order)
+                     .ThenBy(x => x.Name, StringComparer.Ordinal))
         {
             if (_activeGroupId != "全部" && !string.Equals(node.GroupId, _activeGroupId, StringComparison.OrdinalIgnoreCase))
                 continue;
             if (node.Algorithms.Count == 0) continue;
 
-            var header = $"{node.GroupName} / {node.CountLabel}";
+            var group = GetOrCreateNavGroup(node);
+            // 搜索时自动展开有命中的分组，否则用户看不到结果。
+            if (search.Length > 0) group.IsExpanded = true;
+            var firstOfCapability = true;
             foreach (var plugin in node.Algorithms)
             {
                 if (search.Length > 0
@@ -592,29 +634,73 @@ public partial class MainWindow : Window
                     && !plugin.Id.Contains(search, StringComparison.OrdinalIgnoreCase)
                     && !plugin.Method.Contains(search, StringComparison.OrdinalIgnoreCase)
                     && !node.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                    && !node.GroupName.Contains(search, StringComparison.OrdinalIgnoreCase)
                     && !plugin.Description.Contains(search, StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 items.Add(new PluginNavItem
                 {
                     Plugin = plugin,
-                    GroupHeader = header,
+                    Group = group,
+                    CapabilityHeader = node.CountLabel,
+                    ShowCapabilityHeader = firstOfCapability,
                     CapabilityId = node.Id
                 });
+                firstOfCapability = false;
+                group.Count++;
             }
         }
 
         var view = new ListCollectionView(items);
-        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(PluginNavItem.GroupHeader)));
+        // 按分组对象本身分组（而不是标题字符串），分组头才能绑定到 IsExpanded 做折叠。
+        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(PluginNavItem.Group)));
 
+        // 只统计真正有算法的任务，避免「12 个任务 · 11 个算法」这种虚高口径。
+        var occupiedTasks = nodes.Count(x => x.Algorithms.Count > 0);
         _suppressPluginSelection = true;
         PluginList.ItemsSource = view;
-        PluginCountText.Text = _capabilities.Capabilities.Count == 0
-            ? "0 个功能"
-            : $"{_capabilities.Capabilities.Count} 个功能 · {_plugins.Plugins.Count} 个算法";
+        PluginCountText.Text = occupiedTasks == 0
+            ? "0 个任务"
+            : $"{occupiedTasks} 个任务 · {_plugins.Plugins.Count} 个算法";
         if (keepSelectedId is not null)
             PluginList.SelectedItem = items.FirstOrDefault(x => string.Equals(x.Id, keepSelectedId, StringComparison.OrdinalIgnoreCase));
         _suppressPluginSelection = false;
+    }
+
+    /// <summary>取出或新建领域分组对象，保证同一分组始终是同一个实例（折叠状态得以保持）。</summary>
+    private PluginNavGroup GetOrCreateNavGroup(CapabilityNode node)
+    {
+        if (_navGroups.TryGetValue(node.GroupId, out var cached))
+        {
+            cached.Count = 0;
+            return cached;
+        }
+
+        var group = new PluginNavGroup { Id = node.GroupId, Name = node.GroupName, Order = node.Group.Order };
+        _navGroups[node.GroupId] = group;
+        return group;
+    }
+
+    /// <summary>分组头点击：展开 / 收起该组类别。</summary>
+    private void NavGroupHeader_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element) return;
+        var target = element.DataContext switch
+        {
+            PluginNavGroup group => group,
+            CollectionViewGroup viewGroup => viewGroup.Name as PluginNavGroup,
+            _ => null
+        };
+        if (target is null) return;
+        target.IsExpanded = !target.IsExpanded;
+    }
+
+    /// <summary>全部展开 / 全部收起（分组头右侧的小按钮）。</summary>
+    private void NavGroupExpandAll_Click(object sender, RoutedEventArgs e)
+    {
+        var expand = sender is FrameworkElement element
+            && string.Equals(element.Tag as string, "expand", StringComparison.Ordinal);
+        foreach (var group in _navGroups.Values) group.IsExpanded = expand;
     }
 
     private void SelectPlugin(PluginEntry entry)
@@ -647,9 +733,7 @@ public partial class MainWindow : Window
         AlgorithmWorkspace.Visibility = Visibility.Visible;
         AlgorithmTitle.Text = entry.Name;
         AlgorithmInfoText.Text = $"{entry.Description}\n分类：{entry.Category} · 方法：{entry.Method} · 版本：{entry.Version}\n输入："
-            + string.Join("；", entry.Manifest.Inputs.Select(x => $"{x.Label}（{x.Type}，{string.Join(", ", x.Formats)}）{x.Description}"))
-            + $"\n输出：{entry.Manifest.Ui.ResultHint ?? "由插件运行结果提供"}";
-        AlgorithmTitle.ToolTip = string.IsNullOrWhiteSpace(entry.Description) ? null : entry.Description;
+            + string.Join("；", entry.Manifest.Inputs.Select(x => x.Label));
         AlgorithmBadge.Text = $"{entry.Category} · v{entry.Version} · {entry.Manifest.Runtime.EnvironmentId}";
         DataInfoText.Text = "";
         DataInputHost.Children.Clear();
@@ -657,6 +741,9 @@ public partial class MainWindow : Window
         ResultSection.Visibility = Visibility.Collapsed;
         RunProgress.Value = 0;
         ResetWorkflowPanels();
+
+        // 优化面板与参数表单同源：换插件就必须重建搜索空间，不能沿用上一个插件的参数。
+        RefreshOptimizationPanel();
 
         if (!entry.IsValid)
         {
@@ -736,8 +823,7 @@ public partial class MainWindow : Window
             {
                 IsReadOnly = true,
                 Height = 34,
-                Style = (Style)FindResource("RoundedTextBoxStyle"),
-                ToolTip = string.IsNullOrWhiteSpace(tableInput.Description) ? "数据只读" : tableInput.Description
+                Style = (Style)FindResource("RoundedTextBoxStyle")
             };
             var browseButton = new Button
             {
@@ -832,7 +918,6 @@ public partial class MainWindow : Window
             Foreground = (Brush)FindResource("TextPrimaryBrush"),
             Margin = new Thickness(0, 14, 0, 0)
         };
-        if (!string.IsNullOrWhiteSpace(input.Description)) title.ToolTip = input.Description;
         DataInputHost.Children.Add(title);
 
         var row = new Grid { Margin = new Thickness(0, 4, 0, 0), MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
@@ -892,10 +977,6 @@ public partial class MainWindow : Window
             var info = await _tableInspector.InspectAsync(path, environment?.Python ?? "");
             if (version != _inspectVersion || _selectedPlugin is null
                 || !string.Equals(_selectedPlugin.Id, plugin.Id, StringComparison.OrdinalIgnoreCase)) return;
-
-            // 换了数据文件，上一份清理检测结论不再成立。
-            ResetCleanPanel();
-            ShowCleanPanelFor(path);
 
             _tableInfo = info;
             ApplyTableInfo(info, desiredTarget, desiredFeatures);
@@ -1096,8 +1177,8 @@ public partial class MainWindow : Window
         if (FeatureSummaryText is null) return;
         var available = FeaturePanel?.Children.OfType<CheckBox>().Count() ?? 0;
         FeatureSummaryText.Text = available == 0
-            ? "选择数据文件后，这里会列出该表除目标列以外的全部字段。"
-            : $"已选择 {_selectedFeatures.Count} / {available} 个特征进入建模；目标列不会作为特征参与训练。";
+            ? "选择数据文件后，这里会列出可参与建模的字段。"
+            : $"已选择 {_selectedFeatures.Count} / {available} 个特征。";
     }
 
     /// <summary>
@@ -1210,7 +1291,7 @@ public partial class MainWindow : Window
         UpdateFeatureSummary();
         UpdatePreprocessWarning();
         UpdateRunButtons();
-        CorrelationStepStatus.Text = $"已回填 {_selectedFeatures.Count} 个强响应特征，可在“3 建模特征”里继续微调。";
+        CorrelationStepStatus.Text = $"已回填 {_selectedFeatures.Count} 个强响应特征。";
         CorrelationStepStatus.Foreground = (Brush)FindResource("SuccessBrush");
         AddLog($"按相关性回填特征：{string.Join("、", _selectedFeatures)}");
     }
@@ -1279,7 +1360,6 @@ public partial class MainWindow : Window
         _correlationResult = null;
         _dataReport = null;
         DataProfileView.Reset();
-        ResetCleanPanel();
         if (PreprocessWarnText is not null) PreprocessWarnText.Visibility = Visibility.Collapsed;
         CorrelationStepCard.Visibility = Visibility.Collapsed;
         ModelFeatureCard.Visibility = Visibility.Collapsed;
@@ -1346,7 +1426,7 @@ public partial class MainWindow : Window
             CorrelationStepHint.Text = sample is null
                 ? $"已完成 · {features.Count} 个属性"
                 : $"已完成 · {sample:0} 行样本 · {features.Count} 个属性";
-            CorrelationStepStatus.Text = "分析完成，请在下方结果中挑出响应明显的属性，填进“3 建模特征”。";
+            CorrelationStepStatus.Text = "分析完成，可挑出强响应属性填进“3 建模特征”。";
             CorrelationStepStatus.Foreground = (Brush)FindResource("SuccessBrush");
             AddLog($"相关性分析完成：{features.Count} 个属性，方法 {method}。");
         }
@@ -1452,7 +1532,12 @@ public partial class MainWindow : Window
     /// 统一运行管线：校验环境 → 建运行目录 → 写 request.json → 交给已有的 Python Runner → 收结果 → 渲染。
     /// 基座自动生成的界面与插件自带的界面都走这一条路径，插件界面不得另外创建 Python 进程或 Runner。
     /// </summary>
-    private async Task<PluginRunOutcome> RunPipelineAsync(PluginEntry plugin, JsonObject inputs, JsonObject parameters)
+    private async Task<PluginRunOutcome> RunPipelineAsync(
+        PluginEntry plugin,
+        JsonObject inputs,
+        JsonObject parameters,
+        string runMode = RunContext.ModeNormal,
+        JsonObject? optimization = null)
     {
         var environment = _environments.Get(plugin.Manifest.Runtime.EnvironmentId);
         if (environment is null || !File.Exists(environment.Python))
@@ -1468,7 +1553,8 @@ public partial class MainWindow : Window
             _projects.CurrentProject,
             environment.Id,
             environment.Python,
-            await ResolvePythonVersionAsync(environment));
+            await ResolvePythonVersionAsync(environment),
+            runMode);
         _currentRun = context;
         _lastResultContext = context;
         var request = new JsonObject
@@ -1504,6 +1590,8 @@ public partial class MainWindow : Window
             ["startedAt"] = DateTime.Now.ToString("o")
         };
         request["spatialVisualization"] = System.Text.Json.JsonSerializer.SerializeToNode(plugin.Manifest.SpatialVisualization);
+        // 参数优化请求：试验清单由基座生成，试验执行由同一个 Python Runner 顺序完成。
+        if (optimization is not null) request["optimization"] = optimization.DeepClone();
         _runs.SaveRunRequest(context, request, parameters);
 
         _cancelRequested = false;
@@ -1738,6 +1826,13 @@ public partial class MainWindow : Window
             case "cancelled":
                 if (!string.IsNullOrWhiteSpace(evt.Message)) LogLine(evt.Message!);
                 SetRunStatus("已取消", "WarningBrush");
+                break;
+            case "trial_started":
+            case "trial_completed":
+            case "best_updated":
+            case "optimization_completed":
+                // 优化事件与常规运行共用同一条 JSONL 通道，格式保持兼容。
+                HandleOptimizationEvent(evt, context);
                 break;
         }
     }
@@ -2157,7 +2252,6 @@ public partial class MainWindow : Window
 
             // 清理后内存缓存可能已失效，重置界面上的体检结论，避免继续显示过期结果。
             _dataAnalysis.Clear();
-            _dataCleaning.Clear();
             _correlationResult = null;
             RefreshDataStateAfterCleanup();
         }
@@ -2205,7 +2299,7 @@ public partial class MainWindow : Window
             builder.AppendLine($"配置问题：{_environments.LastError}").AppendLine();
         if (_environments.Environments.Count == 0)
         {
-            builder.AppendLine("尚未配置任何 Python 环境。请检查 Config/python-environments.json。");
+            builder.AppendLine("尚未配置任何 Python 环境，请检查 Config/python-environments.json。");
         }
         else
         {
@@ -2283,7 +2377,7 @@ public partial class MainWindow : Window
         UpdateHistoryButtons(null);
         HistoryHintText.Text = runs.Count == 0
             ? $"{_projects.CurrentProject}：暂无历史运行。"
-            : $"{_projects.CurrentProject}：{runs.Count} 次历史运行（已归档 {runs.Count(x => x.Archived)} 次），结果长期保留、不会被自动删除。";
+            : $"{_projects.CurrentProject}：{runs.Count} 次运行（已归档 {runs.Count(x => x.Archived)} 次）。";
     }
 
     private void RunHistoryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2470,6 +2564,7 @@ public partial class MainWindow : Window
             RunAlgorithmButton.Visibility = Visibility.Collapsed;
             CancelRunButton.Visibility = Visibility.Collapsed;
             ViewResultButton.Visibility = Visibility.Collapsed;
+            RefreshOptimizationButtonState(customUiVisible: true);
             if (_isRunning) UpdateHistoryButtons(null);
             return;
         }
@@ -2498,6 +2593,9 @@ public partial class MainWindow : Window
         // 回填按钮：只要手里有一份带目标列相关性的结果就可用。
         if (BackfillFeaturesButton is not null)
             BackfillFeaturesButton.IsEnabled = !_isRunning && ResolveCorrelationBlock() is not null;
+
+        // 参数优化入口与运行按钮同源：只有声明了 optimization 的插件才出现，运行中禁用。
+        RefreshOptimizationButtonState(customUiVisible: false);
 
         // 运行中禁用历史操作按钮，保证同一时刻只有一个 Python 活动进程。
         if (_isRunning) UpdateHistoryButtons(null);
@@ -2617,7 +2715,7 @@ public partial class MainWindow : Window
         AlgorithmWorkspace.Visibility = Visibility.Collapsed;
         EnvironmentText.Text = "当前环境：未选择算法";
         WelcomeHintText.Text = _plugins.Plugins.Count == 0
-            ? "尚未发现插件。请把包含 plugin.json 与 algorithm.py 的文件夹放入 Plugins，或点击“导入插件文件夹”。"
+            ? "未发现插件，请把插件文件夹放入 Plugins 后刷新。"
             : !_plugins.Plugins.Any(x => x.CanRun)
                 ? $"发现 {_plugins.Plugins.Count} 个插件，但目前没有可运行的插件；请在左侧查看错误原因并刷新。"
                 : "从左侧算法库选择一个算法开始。";

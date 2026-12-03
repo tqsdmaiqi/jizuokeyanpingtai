@@ -162,11 +162,20 @@ public sealed class PluginRunResult
     /// <summary>插件声明的结构化结果清单（统一结果协议）。</summary>
     public List<ResultItem> Results { get; set; } = new();
 
+    /// <summary>
+    /// 插件声明的图件列表（统一绘图描述协议）。
+    /// 这是「新增图件无需改基座」的入口：插件写 result.json 即可，基座只负责按模板渲染。
+    /// </summary>
+    public List<VisualizationSpec> Visualizations { get; set; } = new();
+
     /// <summary>运行过程中实际使用的预处理说明。</summary>
     public JsonObject? Preprocessing { get; set; }
 
     /// <summary>平台注入的结构化相关性分析结果；插件未调用时为空。</summary>
     public JsonObject? Correlation { get; set; }
+
+    /// <summary>参数优化摘要（runMode=optimization 时由 Python 侧回传）。</summary>
+    public JsonObject? Optimization { get; set; }
 }
 
 public sealed class RunSummary

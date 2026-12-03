@@ -155,8 +155,6 @@ public sealed class ParameterRendererService
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 12, 0)
         };
-        if (!string.IsNullOrWhiteSpace(parameter.Description))
-            label.ToolTip = parameter.Description;
         container.Children.Add(label);
 
         var editorHost = new StackPanel { VerticalAlignment = VerticalAlignment.Top };

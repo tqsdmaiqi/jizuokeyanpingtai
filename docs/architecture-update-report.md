@@ -1,5 +1,10 @@
 # 架构更新报告：功能—算法—插件一体化管理
 
+> **历史快照说明**：本文件记录交付当轮的状态，其中出现的 `tabular.regression` /
+> `tabular.classification` 是当时的分类维度（按机器学习任务类型）。该维度后已改为
+> 「科研任务对象」（测井曲线 / 储层表征 / 储层参数预测 / 通用建模 …），当前生效的
+> 分组与任务 ID 以 `Config/capabilities.json` 和 `docs/plugin-development.md` 为准。
+
 > 目标目录：`D:\C#\插件驱动的科研算法集成平台`
 > 本文件按任务要求记录：修改文件、实际测试结果、尚未完成事项、阻塞原因。
 > 所有指标与产物均来自**真实运行**，没有使用模拟数据冒充运行结果。
@@ -321,15 +326,17 @@ XGBoostRegression         xgboost_regression          xgboost_regressor         
 
 ## 八、尚未完成事项
 
-1. **只有 `tabular.regression` 有真实插件。**
-   `capabilities.json` 里另外 6 个功能（分类识别、聚类分析、遥感语义分割、目标检测、空间插值、地学建模）
-   只是登记了元数据，没有对应插件。界面会显示这些功能标签，但功能下为空。
-   这是**有意为之**：先把三级模型的骨架跑通，再逐个搬迁旧算法，避免一次性改动过大。
-2. **`Legacy/PythonAlgorithms` 里还有 8 个旧算法未插件化**：`CementingQuality`、`CorrelationAnalysis`、
-   `CurveReconstruction`、`DiageneticFacies`、`Lithofacies`、`ReservoirClassification`、
-   `ReservoirProperties`、`ReservoirSandThickness`（后者已插件化）。
-   搬迁路径已由本轮 3 个新插件证明可行：写一份 `algorithm.py`（同类任务只需 `_build_estimator`）+ 一份 `plugin.json`，
-   C# 零改动。
+1. **分类识别能力已有真实插件。**
+   `tabular.classification` 下现有岩相识别、成岩相识别、储层分类三个插件；
+   遥感语义分割、目标检测、空间插值、地学建模四个功能仍只登记元数据，功能下为空。
+2. **旧算法本地化已基本完成**（详见 `docs/migration-report.md` 第 5 节）：
+   `ReservoirProperties`、`ReservoirClassification`、`DiageneticFacies`、`Lithofacies`、
+   `CurveReconstruction`（LSTM / XGBoost 双分支）、`CurveReconstructionTransformer`
+   均已落为 `Plugins/<目录>` 并通过真实 `.xlsx` 冒烟运行。
+   剩余两个旧算法按以下理由不做插件：
+   - `cementing_quality`：输入是成像图片而非表格，需 `PIL` / `torchvision` 与远程下载，与当前表格输入模型不兼容。
+   - `correlation_analysis`：已由界面第 2 步「相关性分析」+ `context.correlation(...)` 覆盖，所有回归/分类插件都自动产出相关性产物，再包一层插件会造成同一功能两个入口。
+     C# 仍零改动——新算法只需一份 `algorithm.py` + 一份 `plugin.json`。
 3. **`docs/migration-report.md` 中的旧数据已失效**：报告里引用的
    `04最终建模样本.xlsx`（50 行 × 8 列、目标列 `砂厚`）在本机已不存在，其中
    `MAE 0.400297 / 旧口径 MAPE 0.170999` 是当时环境的读数，不可复现。本轮数据与读数见 §6.2。

@@ -199,6 +199,12 @@
                                 <Setter TargetName="ChipBorder" Property="Background" Value="{StaticResource PrimaryBrush}" />
                                 <Setter Property="Foreground" Value="White" />
                             </Trigger>
+                            <!--  该分组暂无算法时置灰，不可点，避免点出空列表  -->
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ChipBorder" Property="Background" Value="#F8FAFC" />
+                                <Setter Property="Foreground" Value="#B6C2D2" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>

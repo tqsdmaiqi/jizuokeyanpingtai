@@ -79,7 +79,7 @@ public partial class FileCleanupWindow : Window
         DeleteRunsButton.IsEnabled = _runs.Count > 0;
         RunHintText.Text = _runs.Count == 0
             ? "当前项目没有历史运行结果。"
-            : "勾选要删除的运行结果，不勾选就不会删除。";
+            : "勾选要删除的运行结果。";
     }
 
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshAll();

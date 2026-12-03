@@ -5,8 +5,8 @@
   "name": "自定义界面示例（线性回归）",
   "method": "普通最小二乘线性回归",
   "category": "回归",
-  "capabilities": ["tabular.regression"],
-  "description": "演示插件自带 WPF 界面的标准写法：界面类库自己画控件，运行与日志全部交给基座。",
+  "capabilities": ["demo.custom_ui"],
+  "description": "演示插件自带 WPF 界面的标准写法。",
   "version": "1.0.0",
   "author": "科研小宝藏",
   "entryPoint": "algorithm.py:run",
@@ -24,8 +24,8 @@
     "mode": "custom",
     "assembly": "UI/DemoCustomUI.Plugin.UI.dll",
     "entryType": "DemoCustomUI.Plugin.UI.DemoPageProvider",
-    "hint": "本插件使用自带界面，界面类库不直接启动 Python，所有运行都走基座。",
-    "resultHint": "界面里的结果区显示运行状态、指标与产物路径。"
+    "hint": "使用自带界面，运行一律走基座。",
+    "resultHint": "结果区显示运行状态、指标与产物路径。"
   },
   "inputs": [
     {
@@ -34,7 +34,7 @@
       "label": "输入数据表",
       "template": "builtin.tabular",
       "required": true,
-      "description": "CSV 或 Excel 表格，需包含目标列与特征列。"
+      "description": "CSV 或 Excel 表格，含目标列与数值特征列。"
     }
   ],
   "parameters": [

@@ -21,6 +21,10 @@ public sealed class PluginHostBridge
     public required Action GoHomeAction { get; init; }
     public required Func<string, IReadOnlyList<string>?, string?> PickFileFunc { get; init; }
     public required Func<string, string?> PickFolderFunc { get; init; }
+    /// <summary>参数优化能力描述。由基座按 plugin.json 的 optimization 声明计算。</summary>
+    public required Func<PluginOptimizationInfo> OptimizationInfoFunc { get; init; }
+    /// <summary>生成优化请求（含试验清单）。缺省时说明该插件不支持优化。</summary>
+    public required Func<string, string, string, int, int, PluginOptimizationPlan> BuildOptimizationPlanFunc { get; init; }
 }
 
 /// <summary>
@@ -65,6 +69,12 @@ public sealed class PluginPageContext : IPluginContext
 
     public string? PickFolder(string title)
         => _bridge.PickFolderFunc(string.IsNullOrWhiteSpace(title) ? "选择目录" : title);
+
+    public PluginOptimizationInfo Optimization => _bridge.OptimizationInfoFunc();
+
+    public PluginOptimizationPlan BuildOptimizationPlan(
+        string method, string metric, string validation, int trialCount, int seed)
+        => _bridge.BuildOptimizationPlanFunc(method, metric, validation, trialCount, seed);
 
     public async Task<PluginRunOutcome> RunAsync(PluginInvocation invocation, CancellationToken cancellationToken = default)
     {

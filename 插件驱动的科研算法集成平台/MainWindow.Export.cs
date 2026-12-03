@@ -43,13 +43,6 @@ public partial class MainWindow
             var has = _exportItems.Count > 0;
             if (ExportSelectedButton is not null) ExportSelectedButton.IsEnabled = has;
             if (ExportAllButton is not null) ExportAllButton.IsEnabled = has;
-
-            if (ExportHintText is not null)
-            {
-                ExportHintText.Text = has
-                    ? $"共 {_exportItems.Count} 项可导出内容。只写入你选定的位置，运行目录里的正式结果保持原样。"
-                    : "本次运行没有可导出为 CSV / Excel / 图片 / JSON 的结构化结果。";
-            }
             if (ExportStatusText is not null) ExportStatusText.Text = "";
         }
         finally

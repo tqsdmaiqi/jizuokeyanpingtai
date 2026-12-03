@@ -235,7 +235,8 @@ public sealed class RunManagerService
                 Summary = root["summary"]?.GetValue<string>() ?? "",
                 Metrics = root["metrics"] as JsonObject ?? new JsonObject(),
                 Preprocessing = root["preprocessing"] as JsonObject,
-                Correlation = root["correlation"] as JsonObject
+                Correlation = root["correlation"] as JsonObject,
+                Optimization = root["optimization"] as JsonObject
             };
 
             if (root["artifacts"] is JsonArray artifacts)
@@ -296,11 +297,62 @@ public sealed class RunManagerService
                 }
             }
 
+            // 统一绘图描述：插件在 result.json 里声明 visualizations，基座按模板渲染。
+            // 路径口径与 artifacts/results 一致（相对 artifacts 目录），并额外做越界校验。
+            if (root["visualizations"] is JsonArray visualizations)
+            {
+                foreach (var node in visualizations.OfType<JsonObject>())
+                {
+                    var template = node["template"]?.GetValue<string>() ?? "";
+                    var data = node["data"]?.GetValue<string>() ?? "";
+                    if (string.IsNullOrWhiteSpace(template) || string.IsNullOrWhiteSpace(data)) continue;
+
+                    var rawDataPath = Path.IsPathRooted(data) ? data : Path.Combine(context.ArtifactsDirectory, data);
+                    if (!IsInsideArtifacts(rawDataPath, context.ArtifactsDirectory)) continue;
+
+                    var spec = new VisualizationSpec
+                    {
+                        Id = node["id"]?.GetValue<string>() ?? "",
+                        Title = node["title"]?.GetValue<string>() ?? "",
+                        Template = template,
+                        Data = rawDataPath,
+                        Options = node["options"]?.DeepClone() as JsonObject,
+                        Note = node["note"]?.GetValue<string>()
+                    };
+                    if (node["mapping"] is JsonObject mapping)
+                    {
+                        foreach (var pair in mapping)
+                        {
+                            var column = pair.Value?.ToString();
+                            if (!string.IsNullOrWhiteSpace(column)) spec.Mapping[pair.Key] = column;
+                        }
+                    }
+                    result.Visualizations.Add(spec);
+                }
+            }
+
             return result;
         }
         catch
         {
             return null;
+        }
+    }
+
+    /// <summary>判断路径是否落在产物目录内，防止声明的图件数据逃出本次运行目录。</summary>
+    private static bool IsInsideArtifacts(string candidate, string artifactsDirectory)
+    {
+        try
+        {
+            var root = Path.GetFullPath(artifactsDirectory);
+            var resolved = Path.GetFullPath(candidate);
+            var rootWithSeparator = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+            return resolved.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(resolved, root, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
         }
     }
 
